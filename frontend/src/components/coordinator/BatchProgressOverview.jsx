@@ -10,7 +10,6 @@ export default function BatchProgressOverview({ stages, totalTeams = 0, academic
     { label: 'Development', count: 0, total: totalTeams },
     { label: 'Review 1', count: 0, total: totalTeams },
     { label: 'Review 2', count: 0, total: totalTeams },
-    { label: 'Review 3', count: 0, total: totalTeams },
     { label: 'Final Evaluation', count: 0, total: totalTeams },
   ];
 

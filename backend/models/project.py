@@ -68,16 +68,70 @@ class Notification(db.Model):
     title = db.Column(db.String(255), nullable=False)
     message = db.Column(db.Text, nullable=False)
     read = db.Column(db.Boolean, default=False)
+    is_read = db.Column(db.Boolean, nullable=False, default=False)
+    read_at = db.Column(db.DateTime, nullable=True)
+    notif_type = db.Column(db.String(50), nullable=True)
+    sender_name = db.Column(db.String(120), nullable=True)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
 
+    @staticmethod
+    def infer_metadata(title='', message='', notif_type=None, sender_name=None):
+        t_low = f"{title or ''} {message or ''}".lower()
+        inferred_type = notif_type
+        if not inferred_type:
+            if any(k in t_low for k in ('reject', 'correction', 'revision', 'overdue', 'at risk')):
+                inferred_type = 'Alert'
+            elif any(k in t_low for k in ('document', 'synopsis', 'report', 'ppt', 'uploaded', 'submitted')):
+                inferred_type = 'Document'
+            elif any(k in t_low for k in ('mark', 'evaluat', 'review', 'approved', 'score')):
+                inferred_type = 'Evaluation'
+            elif any(k in t_low for k in ('guide', 'allocat', 'domain')):
+                inferred_type = 'Allocation'
+            elif any(k in t_low for k in ('team', 'member', 'leader')):
+                inferred_type = 'Team'
+            elif any(k in t_low for k in ('schedule', 'deadline', 'calendar', 'milestone')):
+                inferred_type = 'Schedule'
+            else:
+                inferred_type = 'System'
+
+        inferred_sender = sender_name
+        if not inferred_sender:
+            if 'prof.' in t_low or 'guide' in t_low:
+                inferred_sender = 'Faculty / Allocation System'
+            elif 'coordinator' in t_low or 'schedule' in t_low:
+                inferred_sender = 'Project Coordinator'
+            elif any(k in t_low for k in ('uploaded', 'submitted', 'team', 'diary')):
+                inferred_sender = 'Student Team Activity'
+            else:
+                inferred_sender = 'PRMES System'
+
+        return inferred_type, inferred_sender
+
+    def mark_as_read(self, timestamp=None):
+        now_dt = timestamp or datetime.now(timezone.utc)
+        self.read = True
+        self.is_read = True
+        if not self.read_at:
+            self.read_at = now_dt
+
     def to_dict(self):
+        resolved_read = bool(self.read or self.is_read)
+        resolved_type, resolved_sender = self.infer_metadata(
+            self.title, self.message, self.notif_type, self.sender_name
+        )
         return {
             'id': self.id,
             'user_id': self.user_id,
             'team_id': self.team_id,
             'title': self.title,
             'message': self.message,
-            'read': self.read,
+            'read': resolved_read,
+            'is_read': resolved_read,
+            'read_at': self.read_at.isoformat() if self.read_at else None,
+            'notif_type': resolved_type,
+            'type': resolved_type,
+            'sender_name': resolved_sender,
+            'sender': resolved_sender,
             'created_at': self.created_at.isoformat() if self.created_at else None
         }
 
@@ -142,7 +196,7 @@ class StudentReviewMark(db.Model):
     phase_number = db.Column(db.Integer, nullable=False, default=1) # 1 or 2
     review_number = db.Column(db.Integer, nullable=False, default=1) # 1 or 2
     marks_obtained = db.Column(db.Float, nullable=False, default=0.0)
-    max_marks = db.Column(db.Float, nullable=False, default=50.0)
+    max_marks = db.Column(db.Float, nullable=False, default=100.0)
     feedback = db.Column(db.Text, nullable=True)
 
     # Evaluation Criteria from review_config

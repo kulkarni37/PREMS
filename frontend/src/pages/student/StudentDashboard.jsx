@@ -14,6 +14,7 @@ import DocumentsCard from '../../components/student/DocumentsCard';
 import ReviewsCard from '../../components/student/ReviewsCard';
 import UpcomingDeadlines from '../../components/student/UpcomingDeadlines';
 import NotificationsCard from '../../components/student/NotificationsCard';
+import AcademicCalendarTimeline from '../../components/common/AcademicCalendarTimeline';
 import TodayProgressCard from '../../components/student/TodayProgressCard';
 import DailyDiaryCard from '../../components/student/DailyDiaryCard';
 import RegisterTeamModal from '../../components/student/RegisterTeamModal';
@@ -23,6 +24,9 @@ import ProjectSimilarityModal from '../../components/student/ProjectSimilarityMo
 
 import {
   fetchStudentDashboard,
+  fetchSharedCalendarEvents,
+  markNotificationRead,
+  markAllNotificationsRead,
 } from '../../services/api';
 
 import '../../styles/student-dashboard.css';
@@ -59,16 +63,11 @@ export default function StudentDashboard() {
   const [stageIndex, setStageIndex] = useState(0);
   const [todayDiary, setTodayDiary] = useState(null);
 
-  // 4. Notifications State
-  const [notifications, setNotifications] = useState([
-    {
-      id: 1,
-      type: 'success',
-      text: 'Welcome to PRMES. Account created successfully.',
-      time: 'Just now',
-      read: false
-    }
-  ]);
+  // 4. Notifications, Activity Audit, Milestones & Academic Calendar State (Database-driven)
+  const [notifications, setNotifications] = useState([]);
+  const [activities, setActivities] = useState([]);
+  const [upcomingMilestones, setUpcomingMilestones] = useState([]);
+  const [calendarEvents, setCalendarEvents] = useState([]);
 
   // 5. Modal States
   const [isRegisterTeamOpen, setIsRegisterTeamOpen] = useState(false);
@@ -78,22 +77,31 @@ export default function StudentDashboard() {
 
   const loadDashboardData = async () => {
     const currentUser = user || JSON.parse(localStorage.getItem('prmes_user') || '{}');
-    const dbData = await fetchStudentDashboard(currentUser?.email, currentUser?.student_id);
+    const [dbData, calData] = await Promise.all([
+      fetchStudentDashboard(currentUser?.email, currentUser?.student_id),
+      fetchSharedCalendarEvents(),
+    ]);
     if (dbData && dbData.success) {
       if (dbData.user) setUser(dbData.user);
-      if (dbData.team) setTeam(dbData.team);
-      if (dbData.domain) setDomain(dbData.domain);
-      if (dbData.guide) setGuide(dbData.guide);
-      if (dbData.allocation) setAllocation(dbData.allocation);
-      if (dbData.documents) setDocuments(dbData.documents);
-      if (dbData.reviews) setReviews(dbData.reviews);
-      if (dbData.review1) setReview1(dbData.review1);
-      if (dbData.review2) setReview2(dbData.review2);
+      setTeam(dbData.team || null);
+      setDomain(dbData.domain || null);
+      setGuide(dbData.guide || dbData.team?.guide || null);
+      setAllocation(dbData.allocation || null);
+      setDocuments(dbData.documents || []);
+      setReviews(dbData.reviews || null);
+      setReview1(dbData.review1 || null);
+      setReview2(dbData.review2 || null);
       if (typeof dbData.stage_index === 'number') setStageIndex(dbData.stage_index);
-      if (dbData.today_diary) setTodayDiary(dbData.today_diary);
-      if (dbData.notifications && dbData.notifications.length > 0) {
-        setNotifications(dbData.notifications);
+      setTodayDiary(dbData.today_diary || null);
+      setNotifications(dbData.notifications || []);
+      setActivities(dbData.activities || []);
+      setUpcomingMilestones(dbData.upcoming_milestones || []);
+      if (Array.isArray(dbData.calendarEvents)) {
+        setCalendarEvents(dbData.calendarEvents);
       }
+    }
+    if (calData && calData.success && Array.isArray(calData.calendarEvents || calData.events)) {
+      setCalendarEvents(calData.calendarEvents || calData.events);
     }
   };
 
@@ -101,16 +109,17 @@ export default function StudentDashboard() {
     loadDashboardData();
   }, []);
 
-  const unreadCount = notifications.filter((n) => !n.read).length;
+  const unreadCount = notifications.filter((n) => !(n.read || n.is_read)).length;
 
   const handleLogout = () => {
     localStorage.removeItem('prmes_user');
     navigate('/login');
   };
 
-  const handleTeamRegistered = (newTeam) => {
+  const handleTeamRegistered = async (newTeam) => {
     setTeam(newTeam);
     setStageIndex(1);
+    await loadDashboardData();
   };
 
   const handleDomainSelected = async (newDomain) => {
@@ -120,12 +129,26 @@ export default function StudentDashboard() {
     await loadDashboardData();
   };
 
-  const handleNotificationRead = (id, updatedList) => {
-    setNotifications(updatedList);
+  const handleNotificationRead = async (id) => {
+    const res = await markNotificationRead(id, user?.email);
+    if (res && res.success) {
+      if (Array.isArray(res.unread_notifications) && Array.isArray(res.notification_history)) {
+        setNotifications([...res.unread_notifications, ...res.notification_history]);
+      } else {
+        await loadDashboardData();
+      }
+    }
   };
 
-  const handleMarkAllRead = (updatedList) => {
-    setNotifications(updatedList);
+  const handleMarkAllRead = async () => {
+    const res = await markAllNotificationsRead(user?.email);
+    if (res && res.success) {
+      if (Array.isArray(res.unread_notifications) && Array.isArray(res.notification_history)) {
+        setNotifications([...res.unread_notifications, ...res.notification_history]);
+      } else {
+        await loadDashboardData();
+      }
+    }
   };
 
   const handleOpenDiary = () => {
@@ -273,7 +296,12 @@ export default function StudentDashboard() {
 
           {/* Project Overview */}
           <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, delay: 0.2 }}>
-            <ProjectOverview team={team} onOpenRegisterTeam={() => setIsRegisterTeamOpen(true)} />
+            <ProjectOverview
+              team={team}
+              guide={guide}
+              allocation={allocation}
+              onOpenRegisterTeam={() => setIsRegisterTeamOpen(true)}
+            />
           </motion.div>
 
           {/* 2-Column Grid: Team Card (4 Members) & Guide Card */}
@@ -333,14 +361,27 @@ export default function StudentDashboard() {
             </motion.div>
 
             <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, delay: 0.5 }}>
-              <UpcomingDeadlines currentStageIndex={stageIndex} team={team} review1Status={review1?.status} />
+              <UpcomingDeadlines milestones={upcomingMilestones} />
             </motion.div>
           </div>
+
+          {/* Shared Academic Calendar & Timeline (Student & Team Leader Read-Only) */}
+          <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, delay: 0.52 }}>
+            <AcademicCalendarTimeline
+              events={calendarEvents}
+              canManage={false}
+              cardClassName="sd-card"
+              headClassName="sd-card__head"
+              titleClassName="sd-card__title"
+              iconClassName="sd-card__title-icon"
+            />
+          </motion.div>
 
           {/* Notifications & Activity Panel */}
           <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, delay: 0.55 }}>
             <NotificationsCard
               notifications={notifications}
+              activities={activities}
               onNotificationRead={handleNotificationRead}
               onMarkAllRead={handleMarkAllRead}
             />

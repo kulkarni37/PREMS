@@ -24,6 +24,31 @@ def get_college_logo():
             return Image(path, width=25*mm, height=25*mm)
     return Paragraph("<b>GNDEC</b>", ParagraphStyle('Logo', fontSize=9, alignment=TA_CENTER))
 
+def get_prmes_logo():
+    """Get the PRMES application logo image if present"""
+    backend_dir = os.path.dirname(os.path.dirname(__file__))
+    project_root = os.path.dirname(backend_dir)
+    candidates = [
+        os.path.join(os.path.dirname(__file__), 'prmes_logo.png'),
+        os.path.join(backend_dir, 'assets', 'prmes_logo.png'),
+        os.path.join(project_root, 'frontend', 'src', 'assets', 'logo.png'),
+    ]
+    for path in candidates:
+        if os.path.exists(path):
+            return Image(path, width=22*mm, height=22*mm)
+    return Paragraph("<b>PRMES</b>", ParagraphStyle('PrmesLogo', fontSize=9, alignment=TA_CENTER, fontName='Helvetica-Bold'))
+
+
+def _fmt_mark(val):
+    try:
+        f = float(val or 0.0)
+    except (ValueError, TypeError):
+        return '0'
+    if abs(f - round(f)) < 1e-6:
+        return str(int(round(f)))
+    return f"{round(f, 2):g}"
+
+
 def build_review1_pdf(student, ev, phase=None, review=None):
     """
     Build a perfectly formatted PDF matching the exact document layout
@@ -85,31 +110,47 @@ def build_review1_pdf(student, ev, phase=None, review=None):
         spaceAfter=6  # Extra space after paragraph
     )
     
-    # Header with logo and college info in a single row
+    # Resolve dynamic metadata from student, evaluation & attached team/guide records
+    dept_name = getattr(student, 'department', None) or 'Computer Science & Engineering'
+    sem_val = getattr(student, 'semester', None) or 'Final Year'
+    sec_val = getattr(student, 'section', None) or 'A'
+    acad_year = getattr(ev, 'academic_year', None) or '2026–27'
+    guide_name = getattr(student, 'guide_name', None) or getattr(student, 'project_guide', None) or 'Assigned Faculty Guide'
+    eval_date_str = getattr(ev, 'evaluation_date', None)
+    if not eval_date_str:
+        dt_src = getattr(ev, 'updated_at', None) or getattr(ev, 'created_at', None)
+        eval_date_str = dt_src.strftime('%d %b %Y') if dt_src else date.today().strftime('%d %b %Y')
+    result_status = getattr(ev, 'result_status', None) or 'Evaluated'
+    review_feedback = getattr(ev, 'review_feedback', None) or getattr(ev, 'feedback', None) or ''
+
+    # Header with GNDEC logo, college & department name, and PRMES logo
     header_data = [[
         get_college_logo(),
         Paragraph("<b>GURU NANAK DEV ENGINEERING COLLEGE, BIDAR 585403</b><br/>"
-                 "<font size=9>Affiliated to VTU Belagavi & Approved by AICTE New Delhi</font><br/>"
-                 "<font size=10><b>Department of Computer Science Engineering</b></font>", title_style)
+                 "<font size=9>Affiliated to VTU Belagavi &amp; Approved by AICTE New Delhi</font><br/>"
+                 f"<font size=10><b>Department of {dept_name}</b></font><br/>"
+                 "<font size=8 color='#0e7490'><b>PRMES — Project Review Management &amp; Evaluation System</b></font>", title_style),
+        get_prmes_logo(),
     ]]
-    
-    header_table = Table(header_data, colWidths=[30*mm, 150*mm])
+
+    header_table = Table(header_data, colWidths=[26*mm, 134*mm, 24*mm])
     header_table.setStyle(TableStyle([
         ('ALIGN', (0, 0), (0, 0), 'LEFT'),
         ('ALIGN', (1, 0), (1, 0), 'CENTER'),
+        ('ALIGN', (2, 0), (2, 0), 'RIGHT'),
         ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
         ('LEFTPADDING', (0, 0), (-1, -1), 0),
         ('RIGHTPADDING', (0, 0), (-1, -1), 0),
     ]))
     elements.append(header_table)
     elements.append(Spacer(1, 5))
-    
-    # Academic info in corners
+
+    # Academic info from real student / evaluation database values
     academic_data = [[
-        "Academic Year: _______________",
-        "Semester: _______________"
+        f"Academic Year: {acad_year}",
+        f"Semester: {sem_val}   |   Section: {sec_val}"
     ]]
-    academic_table = Table(academic_data, colWidths=[90*mm, 90*mm])
+    academic_table = Table(academic_data, colWidths=[92*mm, 92*mm])
     academic_table.setStyle(TableStyle([
         ('FONTNAME', (0, 0), (-1, -1), 'Helvetica'),
         ('FONTSIZE', (0, 0), (-1, -1), 9),
@@ -118,47 +159,49 @@ def build_review1_pdf(student, ev, phase=None, review=None):
     ]))
     elements.append(academic_table)
     elements.append(Spacer(1, 5))
-    
+
     # Main section titles - dynamic phase and review
     phase_val = phase if phase is not None else (getattr(ev, 'phase', None) or getattr(ev, 'phase_number', 1) or 1)
     review_val = review if review is not None else (getattr(ev, 'review_no', None) or getattr(ev, 'review_number', 1) or 1)
     phase_roman = "I" if phase_val == 1 else "II"
     review_roman = "I" if review_val == 1 else "II"
-    
+
     elements.append(Paragraph(f"FINAL YEAR STUDENTS MAJOR PROJECT WORK PHASE - {phase_roman}", section_style))
-    elements.append(Paragraph(f"CONTINUOUS INTERNAL EVALUATION (CIE) OF MAJOR PROJECT WORK PHASE - {phase_roman}", section_style))
-    elements.append(Paragraph(f"REVIEW - {review_roman}", section_style))
-    elements.append(Spacer(1, 8))
-    
-    # Group and project info with manual-style title wrapping
-    project_title = getattr(student, 'project_title', None) or getattr(student, 'title', None) or "........................................................................................................................................................................................................."
-    group_no = getattr(student, 'group_no', None) or getattr(student, 'team_id', '') or '.........'
+    elements.append(Paragraph(f"CONTINUOUS INTERNAL EVALUATION (CIE) — PHASE {phase_val} REVIEW {review_val} ({phase_roman}.{review_roman})", section_style))
+    elements.append(Spacer(1, 6))
+
+    # Group, project, guide & evaluation metadata
+    project_title = getattr(student, 'project_title', None) or getattr(student, 'title', None) or "Major Project Work"
+    group_no = getattr(student, 'group_no', None) or getattr(student, 'team_id', '') or 'N/A'
     student_seat = getattr(student, 'seat_no', None) or getattr(student, 'usn', '') or getattr(student, 'student_id', '')
     student_name = getattr(student, 'name', None) or getattr(student, 'full_name', '')
-    
-    # Wrap long project titles to two lines like manual form filling
-    if len(project_title) > 85:  # Wrap at reasonable line length
-        # Find the best break point (prefer spaces, then punctuation)
-        mid_point = 85  # Target first line length
-        break_point = mid_point
-        
-        # Look backwards from target length for natural break
-        for i in range(mid_point, max(0, mid_point - 20), -1):
-            if i < len(project_title) and project_title[i] in [' ', ',', '-', ':', ';', '.']:
-                break_point = i + (1 if project_title[i] != '-' else 0)
-                break
-        
-        # Create properly formatted two-line title
-        line1 = project_title[:break_point].strip()
-        line2 = project_title[break_point:].strip()
-        
-        # Add proper spacing for second line alignment (like manual forms)
-        spaces = "&nbsp;" * 38  # Align with "Project Title:" label
-        project_title = f"{line1}<br/>{spaces}{line2}"
-    
-    project_info = Paragraph(f"Group No: {group_no}     Project Title: {project_title}", info_style)
-    elements.append(project_info)
-    elements.append(Spacer(1, 8))  # Reduced spacing to fit on single page
+
+    meta_table = Table([
+        [
+            Paragraph(f"<b>Team ID:</b> {group_no}", ParagraphStyle('m1', fontSize=8.5, leading=11)),
+            Paragraph(f"<b>Faculty Guide:</b> {guide_name}", ParagraphStyle('m2', fontSize=8.5, leading=11)),
+        ],
+        [
+            Paragraph(f"<b>Evaluation Date:</b> {eval_date_str}", ParagraphStyle('m3', fontSize=8.5, leading=11)),
+            Paragraph(f"<b>Result Status:</b> {result_status}", ParagraphStyle('m4', fontSize=8.5, leading=11)),
+        ],
+        [
+            Paragraph(f"<b>Project Title:</b> {project_title}", ParagraphStyle('m5', fontSize=8.5, leading=11)),
+            ''
+        ]
+    ], colWidths=[92*mm, 92*mm])
+    meta_table.setStyle(TableStyle([
+        ('SPAN', (0, 2), (1, 2)),
+        ('BACKGROUND', (0, 0), (-1, -1), colors.HexColor('#f8fafc')),
+        ('BOX', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
+        ('INNERGRID', (0, 0), (-1, -1), 0.35, colors.HexColor('#e2e8f0')),
+        ('LEFTPADDING', (0, 0), (-1, -1), 6),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 6),
+        ('TOPPADDING', (0, 0), (-1, -1), 4),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+    ]))
+    elements.append(meta_table)
+    elements.append(Spacer(1, 8))
     
     # Get configuration for this phase/review
     config = get_review_config(phase_val, review_val)
@@ -166,37 +209,49 @@ def build_review1_pdf(student, ev, phase=None, review=None):
         # Fallback if config not found
         config = get_review_config(1, 1)
     
-    # Calculate marks dynamically based on criteria
+    # Calculate marks dynamically based on criteria count in config (preserving exact numeric scores)
+    num_criteria = len(config.get('criteria', []))
     criteria_marks = []
-    for i in range(1, 5):  # criteria1 to criteria4
-        criterion_config = config['criteria'][i-1]
-        m1 = int(getattr(ev, f'member1_criteria{i}', 0) or 0)
-        m2 = int(getattr(ev, f'member2_criteria{i}', 0) or 0)
-        m_guide = int(getattr(ev, f'guide_criteria{i}', 0) or getattr(ev, f'criteria{i}', 0) or 0)
-        
-        # Check if guide marks are applicable for this criterion
+    for i in range(1, num_criteria + 1):
+        criterion_config = config['criteria'][i - 1]
+        m1 = float(getattr(ev, f'member1_criteria{i}', 0) or 0)
+        m2 = float(getattr(ev, f'member2_criteria{i}', 0) or 0)
+        m_guide = float(getattr(ev, f'guide_criteria{i}', 0) or getattr(ev, f'criteria{i}', 0) or 0)
+
         guide_marks_applicable = criterion_config.get('guide_marks', True)
-        
-        # Calculate average: if guide marks not applicable, average only m1 and m2
-        if (m1 + m2 + m_guide) > 0:
+
+        if m1 > 0 or m2 > 0:
             if guide_marks_applicable:
-                avg = int(round((m1 + m2 + m_guide) / 3))
+                avg = round((m1 + m2 + m_guide) / 3, 2)
             else:
-                avg = int(round((m1 + m2) / 2))
+                avg = round((m1 + m2) / 2, 2)
         else:
-            avg = int(round(float(getattr(ev, f'criteria{i}', 0) or 0)))
-        
+            avg = round(float(getattr(ev, f'criteria{i}', 0) or m_guide or 0), 2)
+
         criteria_marks.append({
-            'm1': m1, 
-            'm2': m2, 
-            'guide': m_guide,  # Always store guide marks for display
-            'avg': avg,
+            'index': i,
+            'criterion': criterion_config,
+            'm1': _fmt_mark(m1),
+            'm2': _fmt_mark(m2),
+            'guide': _fmt_mark(m_guide),
+            'guide_raw': m_guide,
+            'avg': _fmt_mark(avg),
+            'avg_raw': avg,
             'guide_applicable': guide_marks_applicable
         })
-    
-    total_marks = sum(c['avg'] for c in criteria_marks)
-    if total_marks == 0 and hasattr(ev, 'marks_obtained') and ev.marks_obtained:
-        total_marks = int(round(float(ev.marks_obtained)))
+
+    total_marks_raw = round(sum(c['avg_raw'] for c in criteria_marks), 2)
+    if total_marks_raw == 0 and hasattr(ev, 'marks_obtained') and ev.marks_obtained:
+        total_marks_raw = round(float(ev.marks_obtained), 2)
+    total_marks = _fmt_mark(total_marks_raw)
+
+    stage_max_total = int(round(float(getattr(ev, 'max_marks', None) or config.get('total', 100))))
+
+    guide_items = [c for c in criteria_marks if c['guide_applicable']]
+    committee_items = [c for c in criteria_marks if not c['guide_applicable']]
+    if not guide_items:
+        guide_items = criteria_marks[:1]
+        committee_items = criteria_marks[1:]
     
     # Create the main evaluation table with dynamic criteria - using Paragraph for text wrapping
     table_data = [
@@ -208,7 +263,7 @@ def build_review1_pdf(student, ev, phase=None, review=None):
          Paragraph('<b>Continuous Internal Evaluation (CIE) by</b>', ParagraphStyle('header', fontSize=8, alignment=TA_CENTER, leading=9)), 
          Paragraph('<b></b>', ParagraphStyle('tiny', fontSize=7, alignment=TA_CENTER)), 
          Paragraph('<b></b>', ParagraphStyle('tiny', fontSize=7, alignment=TA_CENTER)), 
-         Paragraph('<b>Average CIE Marks (50 Marks)</b>', ParagraphStyle('header', fontSize=7, alignment=TA_CENTER, leading=9))],
+         Paragraph(f'<b>Average CIE Marks ({stage_max_total} Marks)</b>', ParagraphStyle('header', fontSize=7, alignment=TA_CENTER, leading=9))],
         
         # Sub-header row with smaller font
         [Paragraph('<b>Sl. No.</b>', ParagraphStyle('header', fontSize=7, alignment=TA_CENTER, leading=9)), 
@@ -236,139 +291,136 @@ def build_review1_pdf(student, ev, phase=None, review=None):
     cell_style_left = ParagraphStyle('cell_left', fontSize=7, alignment=TA_LEFT, leading=9)
     cell_style_bold = ParagraphStyle('cell_bold', fontSize=8, alignment=TA_CENTER, leading=10, fontName='Helvetica-Bold')
     
-    # Add first two criteria (guide marks) with student info on first row
-    # Per reference format, for "Marks allotted by Project Guide" section:
-    # - Chairperson (Member-1): shows NA
-    # - Member-2: shows NA  
-    # - Internal Guide: shows actual marks
-    for idx, criterion in enumerate(config['criteria'][:2], 1):
-        marks = criteria_marks[idx-1]
-        
+    # Add guide criteria section dynamically with student info on first row
+    first_crit_row = len(table_data)
+    for g_pos, item in enumerate(guide_items, 1):
+        criterion = item['criterion']
+        idx = item['index']
         row = [
-            Paragraph('<b>1</b>' if idx == 1 else '', cell_style_bold if idx == 1 else cell_style),
-            Paragraph(f'<b>{student_seat}</b>' if idx == 1 else '', cell_style_bold if idx == 1 else cell_style),
-            Paragraph(f'<b>{student_name}</b>' if idx == 1 else '', cell_style_bold if idx == 1 else cell_style),
+            Paragraph('<b>1</b>' if g_pos == 1 else '', cell_style_bold if g_pos == 1 else cell_style),
+            Paragraph(f'<b>{student_seat}</b>' if g_pos == 1 else '', cell_style_bold if g_pos == 1 else cell_style),
+            Paragraph(f'<b>{student_name}</b>' if g_pos == 1 else '', cell_style_bold if g_pos == 1 else cell_style),
             Paragraph(f"({chr(96+idx)}) {criterion['name']} ({criterion['max_marks']} Marks)", cell_style_left),
-            Paragraph('<b>NA</b>', cell_style),  # Chairperson shows NA in guide section
-            Paragraph('<b>NA</b>', cell_style),  # Member-2 shows NA in guide section
-            Paragraph(f'<b>{marks["guide"]}</b>' if marks['guide'] > 0 else '', cell_style),  # Guide shows actual marks
-            Paragraph(f'<b>{marks["avg"]}</b>', ParagraphStyle('avg', fontSize=9, alignment=TA_CENTER, leading=11, fontName='Helvetica-Bold', textColor=colors.HexColor('#059669')))
+            Paragraph('<b>NA</b>', cell_style),
+            Paragraph('<b>NA</b>', cell_style),
+            Paragraph(f'<b>{item["guide"]}</b>' if item['guide_raw'] > 0 else '', cell_style),
+            Paragraph(f'<b>{item["avg"]}</b>', ParagraphStyle('avg', fontSize=9, alignment=TA_CENTER, leading=11, fontName='Helvetica-Bold', textColor=colors.HexColor('#059669')))
         ]
         table_data.append(row)
-    
+
     # Committee section header
+    comm_hdr_row = len(table_data)
     table_data.append([
-        Paragraph('', ParagraphStyle('tiny', fontSize=7, alignment=TA_CENTER)), 
-        Paragraph('', ParagraphStyle('tiny', fontSize=7, alignment=TA_CENTER)), 
-        Paragraph('', ParagraphStyle('tiny', fontSize=7, alignment=TA_CENTER)), 
-        Paragraph(f"<b>{config.get('committee_section_label', 'Marks allotted by Committee')}</b>", ParagraphStyle('section', fontSize=7, alignment=TA_LEFT, leading=9)), 
-        Paragraph('', ParagraphStyle('tiny', fontSize=7, alignment=TA_CENTER)), 
-        Paragraph('', ParagraphStyle('tiny', fontSize=7, alignment=TA_CENTER)), 
-        Paragraph('', ParagraphStyle('tiny', fontSize=7, alignment=TA_CENTER)), 
+        Paragraph('', ParagraphStyle('tiny', fontSize=7, alignment=TA_CENTER)),
+        Paragraph('', ParagraphStyle('tiny', fontSize=7, alignment=TA_CENTER)),
+        Paragraph('', ParagraphStyle('tiny', fontSize=7, alignment=TA_CENTER)),
+        Paragraph(f"<b>{config.get('committee_section_label', 'Marks allotted by Committee')}</b>", ParagraphStyle('section', fontSize=7, alignment=TA_LEFT, leading=9)),
+        Paragraph('', ParagraphStyle('tiny', fontSize=7, alignment=TA_CENTER)),
+        Paragraph('', ParagraphStyle('tiny', fontSize=7, alignment=TA_CENTER)),
+        Paragraph('', ParagraphStyle('tiny', fontSize=7, alignment=TA_CENTER)),
         Paragraph('', ParagraphStyle('tiny', fontSize=7, alignment=TA_CENTER))
     ])
-    
-    # Add last two criteria (committee marks)
-    # In the reference format, for "Marks allotted by Committee" section:
-    # - Chairperson (Member-1) shows actual marks
-    # - Member-2 shows actual marks
-    # - Internal Guide shows actual marks
-    for idx, criterion in enumerate(config['criteria'][2:], 3):
-        marks = criteria_marks[idx-1]
-        
+
+    for item in committee_items:
+        criterion = item['criterion']
+        idx = item['index']
         row = [
             Paragraph('', cell_style),
             Paragraph('', cell_style),
             Paragraph('', cell_style),
             Paragraph(f"({chr(96+idx)}) {criterion['name']} ({criterion['max_marks']} Marks)", cell_style_left),
-            Paragraph(f'<b>{marks["m1"]}</b>', cell_style),  # Chairperson shows actual marks
-            Paragraph(f'<b>{marks["m2"]}</b>', cell_style),  # Member-2 shows actual marks
-            Paragraph(f'<b>{marks["guide"]}</b>' if marks['guide'] > 0 else '', cell_style),  # Internal Guide shows actual marks
-            Paragraph(f'<b>{marks["avg"]}</b>', ParagraphStyle('avg', fontSize=9, alignment=TA_CENTER, leading=11, fontName='Helvetica-Bold', textColor=colors.HexColor('#059669')))
+            Paragraph(f'<b>{item["m1"]}</b>', cell_style),
+            Paragraph(f'<b>{item["m2"]}</b>', cell_style),
+            Paragraph(f'<b>{item["guide"]}</b>' if item['guide_raw'] > 0 else '', cell_style),
+            Paragraph(f'<b>{item["avg"]}</b>', ParagraphStyle('avg', fontSize=9, alignment=TA_CENTER, leading=11, fontName='Helvetica-Bold', textColor=colors.HexColor('#059669')))
         ]
         table_data.append(row)
-    
+
+    last_crit_row = len(table_data) - 1
+
     # Total row
     table_data.append([
         Paragraph('', cell_style),
         Paragraph('', cell_style),
         Paragraph('', cell_style),
-        Paragraph('<b>Total Marks (50 Marks)</b>', ParagraphStyle('total', fontSize=8, alignment=TA_LEFT, leading=10, fontName='Helvetica-Bold')),
+        Paragraph(f'<b>Total Marks ({stage_max_total} Marks)</b>', ParagraphStyle('total', fontSize=8, alignment=TA_LEFT, leading=10, fontName='Helvetica-Bold')),
         Paragraph('', cell_style),
         Paragraph('', cell_style),
         Paragraph('', cell_style),
         Paragraph(f'<b>{total_marks}</b>', ParagraphStyle('total_val', fontSize=10, alignment=TA_CENTER, leading=12, fontName='Helvetica-Bold', textColor=colors.HexColor('#059669')))
     ])
-    
-    # Optimized column widths for A4 to fit all content properly
+
     col_widths = [10*mm, 20*mm, 32*mm, 60*mm, 18*mm, 16*mm, 18*mm, 18*mm]
-    
-    # Calculate dynamic row heights - reduced for single page fit
+
     row_heights = [
         16*mm,  # Header row 1
         16*mm,  # Header row 2
         12*mm,  # Project Guide section header
     ]
-    # Add heights for guide criteria (first 2 criteria)
-    row_heights.append(20*mm)  # First criterion with student info
-    row_heights.append(14*mm)  # Second criterion
-    # Committee section header
-    row_heights.append(12*mm)
-    # Add heights for committee criteria (last 2 criteria)
-    row_heights.append(14*mm)  # Third criterion
-    row_heights.append(14*mm)  # Fourth criterion
-    # Total row
-    row_heights.append(14*mm)
-    
+    for g_pos in range(len(guide_items)):
+        row_heights.append(20*mm if g_pos == 0 else 14*mm)
+    row_heights.append(12*mm)  # Committee section header
+    for _ in range(len(committee_items)):
+        row_heights.append(14*mm)
+    row_heights.append(14*mm)  # Total row
+
     main_table = Table(table_data, colWidths=col_widths, rowHeights=row_heights)
-    
-    # Apply enhanced styling with better colors and visibility
+
+    # Apply enhanced styling with dynamic row indices
     main_table.setStyle(TableStyle([
-        # Overall grid with better visibility
         ('GRID', (0, 0), (-1, -1), 0.75, colors.HexColor('#404040')),
-        
-        # Header styling with attractive colors - reduced padding
-        ('BACKGROUND', (0, 0), (-1, 1), colors.HexColor('#1e3a8a')),  # Deep blue
+
+        ('BACKGROUND', (0, 0), (-1, 1), colors.HexColor('#1e3a8a')),
         ('TEXTCOLOR', (0, 0), (-1, 1), colors.white),
         ('TOPPADDING', (0, 0), (-1, 1), 8),
         ('BOTTOMPADDING', (0, 0), (-1, 1), 8),
-        
-        # Section headers styling with distinct colors
-        ('BACKGROUND', (0, 2), (-1, 2), colors.HexColor('#fef3c7')),  # Light yellow
-        ('BACKGROUND', (0, 5), (-1, 5), colors.HexColor('#fef3c7')),  # Light yellow
-        
-        # Total row styling
-        ('BACKGROUND', (0, -1), (-1, -1), colors.HexColor('#dbeafe')),  # Light blue
-        
-        # Student info styling - enhanced background
-        ('BACKGROUND', (0, 3), (2, 6), colors.HexColor('#e0f2fe')),  # Light cyan
-        
-        # Cell merging
-        ('SPAN', (4, 0), (6, 0)),  # CIE header span
-        ('SPAN', (0, 3), (0, 6)),  # Sl No spanning
-        ('SPAN', (1, 3), (1, 6)),  # Seat No spanning
-        ('SPAN', (2, 3), (2, 6)),  # Name spanning
-        
-        # Alignment
+
+        ('BACKGROUND', (0, 2), (-1, 2), colors.HexColor('#fef3c7')),
+        ('BACKGROUND', (0, comm_hdr_row), (-1, comm_hdr_row), colors.HexColor('#fef3c7')),
+
+        ('BACKGROUND', (0, -1), (-1, -1), colors.HexColor('#dbeafe')),
+
+        ('BACKGROUND', (0, first_crit_row), (2, last_crit_row), colors.HexColor('#e0f2fe')),
+
+        ('SPAN', (4, 0), (6, 0)),
+        ('SPAN', (0, first_crit_row), (0, last_crit_row)),
+        ('SPAN', (1, first_crit_row), (1, last_crit_row)),
+        ('SPAN', (2, first_crit_row), (2, last_crit_row)),
+
         ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-        
-        # Reduced padding for single page fit
+
         ('LEFTPADDING', (0, 0), (-1, -1), 2),
         ('RIGHTPADDING', (0, 0), (-1, -1), 2),
         ('TOPPADDING', (0, 0), (-1, -1), 4),
         ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
         ('TOPPADDING', (0, 0), (-1, 1), 6),
         ('BOTTOMPADDING', (0, 0), (-1, 1), 6),
-        
-        # Thicker borders for sections
+
         ('LINEABOVE', (0, 2), (-1, 2), 1.5, colors.HexColor('#666666')),
-        ('LINEABOVE', (0, 5), (-1, 5), 1.5, colors.HexColor('#666666')),
+        ('LINEABOVE', (0, comm_hdr_row), (-1, comm_hdr_row), 1.5, colors.HexColor('#666666')),
         ('LINEABOVE', (0, -1), (-1, -1), 2, colors.HexColor('#1e3a8a')),
-        
     ]))
     
     elements.append(main_table)
-    elements.append(Spacer(1, 15))  # Reduced spacing to fit signatures on same page
+    elements.append(Spacer(1, 10))
+
+    if review_feedback:
+        fb_box = Table(
+            [[Paragraph(f"<b>Faculty Guide Feedback:</b> {review_feedback}", ParagraphStyle('fb', fontSize=8.5, leading=11))]],
+            colWidths=[184*mm]
+        )
+        fb_box.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, -1), colors.HexColor('#f8fafc')),
+            ('BOX', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
+            ('LEFTPADDING', (0, 0), (-1, -1), 6),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 6),
+            ('TOPPADDING', (0, 0), (-1, -1), 5),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+        ]))
+        elements.append(fb_box)
+        elements.append(Spacer(1, 12))
+    else:
+        elements.append(Spacer(1, 6))
     
     # Professional signature section - smaller to fit on single page
     sig_data = [[
@@ -480,8 +532,8 @@ def build_summary_pdf(students_evaluations):
     
     stats_data = [[
         f"Total Students: {total_students}",
-        f"Average Score: {avg_score:.1f}/50",
-        f"Pass Rate: {sum(1 for _, ev in students_evaluations if ev.total_marks >= 25)/total_students*100:.1f}%" if total_students > 0 else "Pass Rate: 0%"
+        f"Average Score: {avg_score:.1f}/100",
+        f"Pass Rate: {sum(1 for _, ev in students_evaluations if ev.total_marks >= 50)/total_students*100:.1f}%" if total_students > 0 else "Pass Rate: 0%"
     ]]
     
     stats_table = Table(stats_data, colWidths=[60*mm, 60*mm, 60*mm])
@@ -502,20 +554,20 @@ def build_summary_pdf(students_evaluations):
     # Main summary table
     table_data = [
         ['Sl.\nNo.', 'Group\nNo.', 'Seat No.', 'Student Name', 'Project Title', 
-         'Literature\n(20)', 'Problem\n(10)', 'Presentation\n(10)', 'Q&A\n(10)', 'Total\n(50)', 'Grade']
+         'Literature\n(40)', 'Problem\n(20)', 'Presentation\n(20)', 'Q&A\n(20)', 'Total\n(100)', 'Grade']
     ]
     
     # Add student data with proper formatting
     for idx, (student, evaluation) in enumerate(students_evaluations, 1):
         # Calculate grade
         total = evaluation.total_marks or 0
-        if total >= 40:
+        if total >= 80:
             grade = 'A'
-        elif total >= 35:
+        elif total >= 70:
             grade = 'B'
-        elif total >= 30:
+        elif total >= 60:
             grade = 'C'
-        elif total >= 25:
+        elif total >= 50:
             grade = 'D'
         else:
             grade = 'F'
@@ -628,7 +680,7 @@ def build_summary_pdf(students_evaluations):
     elements.append(Paragraph(
         f"Report Generated on {date.today().strftime('%d/%m/%Y')} | "
         f"Total Students Evaluated: {total_students} | "
-        f"Class Average: {avg_score:.1f}/50",
+        f"Class Average: {avg_score:.1f}/100",
         footer_style
     ))
     

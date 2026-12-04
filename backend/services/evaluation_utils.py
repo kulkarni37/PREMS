@@ -5,14 +5,13 @@ try:
 except ImportError:
     from review_config import get_weights_dict
 
-# Default weights for Phase 1 Review 1 (backward compatibility)
+# Default weights per review stage (VTU 100-mark pattern per student per review)
 WEIGHTS = {
-    "criteria1": 20,  # Literature Survey
-    "criteria2": 10,  # Problem Identification
-    "criteria3": 10,  # Presentation
-    "criteria4": 10,  # Q&A
+    "criteria1": 50,  # Project Report / Document Quality
+    "criteria2": 25,  # Project Presentation
+    "criteria3": 25,  # Question and Answer (Viva)
 }
-TOTAL_MAX = 50
+TOTAL_MAX = 100
 
 def normalize_header(h: str) -> str:
     """

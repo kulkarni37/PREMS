@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { PiUsers, PiMagnifyingGlass, PiCheckCircle, PiXCircle, PiEyeBold, PiX } from 'react-icons/pi';
 import { fetchAdminUsers, updateAdminUserStatus } from '../../services/api';
 
-export default function UserManagement({ adminUser }) {
+export default function UserManagement({ adminUser, departmentId = null, departmentName = null, onDataChanged = null }) {
   const [activeRoleTab, setActiveRoleTab] = useState('Students');
   const [searchTerm, setSearchTerm] = useState('');
   const [usersList, setUsersList] = useState([]);
@@ -25,7 +25,7 @@ export default function UserManagement({ adminUser }) {
     try {
       setLoading(true);
       const email = adminUser?.email || adminUser?.student_id;
-      const res = await fetchAdminUsers(email, activeRoleTab, searchTerm);
+      const res = await fetchAdminUsers(email, activeRoleTab, searchTerm, departmentId);
       if (res && res.success) {
         setUsersList(res.users || []);
         if (typeof res.total_users === 'number') setTotalSystemUsers(res.total_users);
@@ -40,7 +40,7 @@ export default function UserManagement({ adminUser }) {
 
   useEffect(() => {
     loadUsers();
-  }, [activeRoleTab, searchTerm, adminUser]);
+  }, [activeRoleTab, searchTerm, adminUser, departmentId]);
 
   const handleToggleStatus = async (user) => {
     const newStatus = user.status === 'Active' ? 'Inactive' : 'Active';
@@ -52,6 +52,7 @@ export default function UserManagement({ adminUser }) {
         setUsersList((prev) =>
           prev.map((u) => (u.user_db_id === user.user_db_id ? { ...u, status: newStatus } : u))
         );
+        if (onDataChanged) onDataChanged();
       } else {
         alert(res?.message || 'Failed to update user status.');
       }
@@ -68,9 +69,10 @@ export default function UserManagement({ adminUser }) {
       <div className="ad-card__head">
         <h2 className="ad-card__title">
           <PiUsers className="ad-card__title-icon" /> User Account Management
+          {departmentName ? ` — ${departmentName}` : ''}
         </h2>
         <span className="sd-welcome-card__status-pill">
-          {totalSystemUsers} Total System Users
+          {totalSystemUsers} {departmentId ? 'Department Users' : 'Total System Users'}
         </span>
       </div>
 
@@ -129,7 +131,14 @@ export default function UserManagement({ adminUser }) {
                   <td style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'var(--accent-cyan)' }}>
                     {u.id}
                   </td>
-                  <td style={{ fontWeight: 600 }}>{u.name}</td>
+                  <td style={{ fontWeight: 600 }}>
+                    <div>{u.name}</div>
+                    {activeRoleTab === 'Students' && (
+                      <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', fontWeight: 400 }}>
+                        {u.usn} · {u.semester} · Sec {u.section}
+                      </div>
+                    )}
+                  </td>
                   <td style={{ color: 'var(--text-secondary)' }}>{u.email}</td>
                   {activeRoleTab === 'Faculty' && <td>{u.desig}</td>}
                   {activeRoleTab === 'Faculty' && <td>{u.spec}</td>}

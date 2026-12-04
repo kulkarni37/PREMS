@@ -5,7 +5,7 @@ export default function CoordinatorHeader({
   user,
   onLogout,
   onToggleMobileSidebar,
-  unreadCount = 5,
+  unreadCount = 0,
   onOpenNotifications,
 }) {
   const navigate = useNavigate();
@@ -45,7 +45,7 @@ export default function CoordinatorHeader({
         {/* Coordinator Metadata Pill */}
         <div className="cd-header__pill">
           <span className="cd-header__pill-item">
-            ID: <strong>{user?.coordinator_id || 'PRMES-CRD-2026-001'}</strong>
+            ID: <strong>{user?.coordinator_id || user?.student_id || '—'}</strong>
           </span>
           <span style={{ opacity: 0.3 }}>|</span>
           <span className="cd-header__pill-item">
@@ -53,11 +53,7 @@ export default function CoordinatorHeader({
           </span>
           <span style={{ opacity: 0.3 }}>|</span>
           <span className="cd-header__pill-item">
-            Sem: <strong>{user?.semester || '7th Semester'}</strong>
-          </span>
-          <span style={{ opacity: 0.3 }}>|</span>
-          <span className="cd-header__pill-item">
-            Dept: <strong>{user?.department || 'CSE'}</strong>
+            Dept: <strong>{user?.department || 'Department'}</strong>
           </span>
         </div>
 
@@ -73,7 +69,7 @@ export default function CoordinatorHeader({
         </button>
 
         {/* Avatar */}
-        <div className="cd-avatar" style={{ cursor: 'pointer' }} title={user?.full_name || 'Prof. Coordinator Name'}>
+        <div className="cd-avatar" style={{ cursor: 'pointer' }} title={user?.full_name || 'Coordinator'}>
           {user?.full_name ? user.full_name.charAt(0).toUpperCase() : 'C'}
         </div>
 

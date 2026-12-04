@@ -31,7 +31,7 @@ export default function GuideCard({ guide, allocation, domain, isLeader = true }
           </h3>
           <p className="sd-empty-state__sub">
             {isPending
-              ? 'Guide allocation is pending because all eligible guides have reached their maximum capacity of 3 teams.'
+              ? (allocation?.pending_reason || 'Guide allocation is pending for your selected project domain. An eligible faculty guide will be automatically matched based on domain preferences and workload capacity.')
               : (isLeader
                 ? 'Select a project domain to initiate automatic guide allocation based on faculty preferences and workload capacity.'
                 : 'Your project guide will be automatically allocated once your Team Leader submits the project domain.')}
@@ -67,10 +67,10 @@ export default function GuideCard({ guide, allocation, domain, isLeader = true }
           <div className="sd-guide-name">{guideName}</div>
           <div className="sd-guide-desig">
             <PiBriefcase style={{ display: 'inline', marginRight: 4 }} />
-            {guide.designation || 'Assistant Professor'}
+            {guide.designation || 'Faculty Guide'}
           </div>
           <div className="sd-guide-spec">
-            Specialization: <strong>{guide.specialization || guide.preference_1 || 'Computer Science & Engineering'}</strong>
+            Specialization: <strong>{guide.specialization || guide.preference_1 || '—'}</strong>
           </div>
           {matchedPref && (
             <div style={{ fontSize: '12px', color: 'var(--accent-cyan)', marginTop: '3px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -79,11 +79,11 @@ export default function GuideCard({ guide, allocation, domain, isLeader = true }
           )}
           <div className="sd-guide-email">
             <PiEnvelopeSimple style={{ display: 'inline', marginRight: 4 }} />
-            {guide.email || 'faculty@gndec.edu.in'}
+            {guide.email || '—'}
           </div>
           <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px' }}>
             <PiBuildings style={{ display: 'inline', marginRight: 4 }} />
-            {guide.department || 'Department of Computer Science & Engineering'}
+            {guide.department || '—'}
           </div>
         </div>
       </div>

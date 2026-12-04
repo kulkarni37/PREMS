@@ -1,7 +1,10 @@
 import os
 import re
+import io
+import json
 import difflib
 import openpyxl
+import PyPDF2
 from datetime import datetime, timezone
 from database.db import db
 from models.past_project import PastProject
@@ -112,22 +115,8 @@ def seed_past_projects_from_excel(excel_path=None):
 
 def check_project_similarity(proposed_title, threshold=40.0):
     """
-    Performs semantic similarity check between proposed_title and all records in past_projects repository.
-    Returns:
-    {
-        'is_similar': bool,
-        'threshold': threshold,
-        'matches': [
-            {
-                'id': int,
-                'project_title': str,
-                'source_period': str,
-                'group_no': str or None,
-                'guide_name': str or None,
-                'similarity_score': float
-            }
-        ]
-    }
+    Performs semantic similarity check between proposed_title and all valid titled records in past_projects repository.
+    Excludes records with missing titles / awaiting manual review.
     """
     if not proposed_title or not str(proposed_title).strip():
         return {'is_similar': False, 'threshold': threshold, 'matches': []}
@@ -137,7 +126,11 @@ def check_project_similarity(proposed_title, threshold=40.0):
     if not clean_query:
         clean_query = query_raw.lower()
 
-    all_past_records = PastProject.query.all()
+    all_past_records = PastProject.query.filter(
+        PastProject.project_title.isnot(None),
+        PastProject.project_title != '',
+        PastProject.needs_manual_review == False
+    ).all()
     if not all_past_records:
         return {'is_similar': False, 'threshold': threshold, 'matches': []}
 
@@ -178,6 +171,7 @@ def check_project_similarity(proposed_title, threshold=40.0):
                 'source_period': record.source_period,
                 'group_no': record.group_no,
                 'guide_name': record.guide_name,
+                'broad_area': record.broad_area,
                 'similarity_score': score_pct
             })
 
@@ -221,3 +215,246 @@ def add_completed_project_to_repository(team):
     db.session.commit()
     print(f"[PAST_PROJECTS] Added completed project '{team.title}' to repository.")
     return new_past
+
+
+def normalize_source_period(value):
+    """Normalize unicode dashes in period strings (e.g. '2025–26' -> '2025-26')."""
+    if not value:
+        return ''
+    return str(value).strip().replace('–', '-').replace('—', '-')
+
+
+def extract_past_projects_from_pdf(pdf_source):
+    """
+    Parses multi-page PRMES project list PDFs (using PyPDF2 text coordinates)
+    and extracts grouped project records with exact titles, broad areas, guide names,
+    student names/USNs, academic year, semester, and department.
+    """
+    if isinstance(pdf_source, (bytes, bytearray)):
+        reader = PyPDF2.PdfReader(io.BytesIO(pdf_source))
+    else:
+        reader = PyPDF2.PdfReader(pdf_source)
+
+    metadata = {
+        'institution': 'Guru Nanak Dev Engineering College, Bidar',
+        'department': 'Computer Science & Engineering',
+        'academic_year': '2025-26',
+        'semester': '6',
+    }
+
+    extracted_groups = []
+
+    for p_idx, page in enumerate(reader.pages):
+        pt = []
+        page.extract_text(
+            visitor_text=lambda text, cm, tm, fd, fs: pt.append(
+                (round(tm[4], 1), round(tm[5], 1), text.strip())
+            )
+            if text and text.strip()
+            else None
+        )
+
+        if p_idx == 0:
+            header_text = ' '.join(t for _, _, t in sorted(pt, key=lambda v: (-v[1], v[0]))[:15])
+            dept_match = re.search(r'Department of\s+([A-Za-z &]+?)(?:\s+List|\s+Academic|$)', header_text)
+            if dept_match:
+                metadata['department'] = ' '.join(dept_match.group(1).split())
+            ay_match = re.search(r'Academic Year\s*:\s*([0-9]{4}\s*[-–]\s*[0-9]{2,4})', header_text)
+            if ay_match:
+                metadata['academic_year'] = normalize_source_period(ay_match.group(1).replace(' ', ''))
+            sem_match = re.search(r'Semester\s*:\s*([0-9]+)', header_text)
+            if sem_match:
+                metadata['semester'] = sem_match.group(1).strip()
+
+        header_tokens = [y for _, y, t in pt if p_idx == 0 and t in ('Title', 'USN', 'Guide')]
+        header_y = min(header_tokens) - 4 if header_tokens else 760
+        footer_tokens = [y for _, y, t in pt if 'Project Coordinator' in t or 'HOD CSE' in t]
+        footer_y = max(footer_tokens) + 8 if footer_tokens else 20
+
+        tokens = [(x, y, t) for x, y, t in pt if footer_y < y < header_y]
+        g_marks = sorted([(y, t) for x, y, t in tokens if x < 85 and re.fullmatch(r'G\d+', t)], reverse=True)
+
+        buckets = {g: [] for _, g in g_marks}
+        for x, y, t in tokens:
+            if x < 85 and re.fullmatch(r'G\d+', t):
+                continue
+            if not g_marks:
+                continue
+            _, nearest_g = min(g_marks, key=lambda gm: abs(y - gm[0]))
+            buckets[nearest_g].append((x, y, t))
+
+        for _, g in g_marks:
+            b = buckets[g]
+            sl_rows = sorted([(it[1], it[2]) for it in b if 80 <= it[0] < 105], reverse=True)
+            usn_rows = sorted([(it[1], it[2]) for it in b if 105 <= it[0] < 158], reverse=True)
+            name_rows = sorted([(it[1], it[2]) for it in b if 158 <= it[0] < 245], reverse=True)
+
+            students = []
+            used_names = set()
+            used_sls = set()
+            for u_y, u_val in usn_rows:
+                # Pair each USN with closest name token by y coordinate
+                name_val = ''
+                avail_names = [(idx, ny, nv) for idx, (ny, nv) in enumerate(name_rows) if idx not in used_names]
+                if avail_names:
+                    best_idx, _, best_name = min(avail_names, key=lambda item: abs(item[1] - u_y))
+                    used_names.add(best_idx)
+                    name_val = best_name
+
+                sl_val = None
+                avail_sls = [(idx, sy, sv) for idx, (sy, sv) in enumerate(sl_rows) if idx not in used_sls]
+                if avail_sls:
+                    best_sl_idx, _, best_sl = min(avail_sls, key=lambda item: abs(item[1] - u_y))
+                    used_sls.add(best_sl_idx)
+                    sl_val = best_sl
+
+                students.append({
+                    'sl_no': sl_val,
+                    'usn': u_val.strip(),
+                    'name': name_val.strip(),
+                })
+
+            broad_area = ' '.join(
+                it[2] for it in sorted([it for it in b if 245 <= it[0] < 325], key=lambda v: (-v[1], v[0]))
+            ).strip()
+            guide_name = ' '.join(
+                it[2] for it in sorted([it for it in b if 325 <= it[0] < 400], key=lambda v: (-v[1], v[0]))
+            ).strip()
+            project_title = ' '.join(
+                it[2] for it in sorted([it for it in b if it[0] >= 400], key=lambda v: (-v[1], v[0]))
+            ).strip()
+
+            extracted_groups.append({
+                'group_no': g.strip(),
+                'project_title': project_title if project_title else None,
+                'broad_area': broad_area or None,
+                'guide_name': guide_name or None,
+                'students': students,
+                'department': metadata['department'],
+                'academic_year': metadata['academic_year'],
+                'semester': metadata['semester'],
+            })
+
+    return {
+        'metadata': metadata,
+        'groups': extracted_groups,
+    }
+
+
+def import_past_projects_from_pdf(pdf_source, source_period=None):
+    """
+    Idempotently imports grouped project records from the uploaded PDF into past_projects.
+    - Preserves all existing records (does not delete/overwrite).
+    - Flags groups missing a project title with needs_manual_review=True (never invents titles).
+    - Prevents duplicate inserts across source_period + group_no or normalized title.
+    """
+    parsed = extract_past_projects_from_pdf(pdf_source)
+    metadata = parsed['metadata']
+    groups = parsed['groups']
+
+    resolved_period = normalize_source_period(source_period or metadata.get('academic_year') or '2025-26')
+
+    existing_rows = PastProject.query.all()
+    existing_before_count = len(existing_rows)
+
+    existing_group_keys = {
+        (normalize_source_period(r.source_period), (r.group_no or '').strip().upper())
+        for r in existing_rows
+        if r.group_no and r.group_no.strip()
+    }
+    existing_title_keys = {
+        (normalize_source_period(r.source_period), ' '.join((r.project_title or '').lower().split()))
+        for r in existing_rows
+        if r.project_title and r.project_title.strip()
+    }
+
+    imported_records = []
+    manual_review_records = []
+    duplicate_records = []
+    skipped_records = []
+
+    for grp in groups:
+        group_no = (grp.get('group_no') or '').strip()
+        group_key = group_no.upper()
+        title = grp.get('project_title')
+        clean_title = ' '.join(str(title).split()) if title else None
+        broad_area = grp.get('broad_area')
+        guide_name = grp.get('guide_name')
+        students = grp.get('students') or []
+
+        if not group_no:
+            skipped_records.append({'group_no': None, 'reason': 'Missing group number in source row.'})
+            continue
+
+        norm_title_key = ' '.join(clean_title.lower().split()) if clean_title else ''
+        is_dup_group = (resolved_period, group_key) in existing_group_keys
+        is_dup_title = bool(norm_title_key) and ((resolved_period, norm_title_key) in existing_title_keys)
+
+        if is_dup_group or is_dup_title:
+            duplicate_records.append({
+                'group_no': group_no,
+                'project_title': clean_title,
+                'broad_area': broad_area,
+                'guide_name': guide_name,
+                'reason': f"Already present in repository for period {resolved_period}.",
+            })
+            continue
+
+        if not clean_title:
+            flagged = PastProject(
+                project_title=None,
+                source_period=resolved_period,
+                group_no=group_no,
+                guide_name=guide_name,
+                broad_area=broad_area,
+                department=grp.get('department') or metadata.get('department'),
+                academic_year=grp.get('academic_year') or resolved_period,
+                semester=grp.get('semester') or metadata.get('semester'),
+                students_json=json.dumps(students),
+                needs_manual_review=True,
+                review_note='No project title visible in source PDF; flagged for manual review.',
+            )
+            db.session.add(flagged)
+            db.session.flush()
+            existing_group_keys.add((resolved_period, group_key))
+            manual_review_records.append(flagged.to_dict())
+            continue
+
+        record = PastProject(
+            project_title=clean_title,
+            source_period=resolved_period,
+            group_no=group_no,
+            guide_name=guide_name,
+            broad_area=broad_area,
+            department=grp.get('department') or metadata.get('department'),
+            academic_year=grp.get('academic_year') or resolved_period,
+            semester=grp.get('semester') or metadata.get('semester'),
+            students_json=json.dumps(students),
+            needs_manual_review=False,
+            review_note=None,
+        )
+        db.session.add(record)
+        db.session.flush()
+        existing_group_keys.add((resolved_period, group_key))
+        existing_title_keys.add((resolved_period, norm_title_key))
+        imported_records.append(record.to_dict())
+
+    db.session.commit()
+    total_after = PastProject.query.count()
+
+    return {
+        'success': True,
+        'source_period': resolved_period,
+        'metadata': metadata,
+        'total_groups_extracted': len(groups),
+        'imported_count': len(imported_records),
+        'manual_review_count': len(manual_review_records),
+        'duplicate_count': len(duplicate_records),
+        'skipped_count': len(skipped_records),
+        'existing_preserved_count': existing_before_count,
+        'total_repository_count': total_after,
+        'imported_records': imported_records,
+        'manual_review_records': manual_review_records,
+        'duplicate_records': duplicate_records,
+        'skipped_records': skipped_records,
+    }

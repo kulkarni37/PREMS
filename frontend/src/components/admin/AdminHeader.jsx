@@ -4,7 +4,7 @@ export default function AdminHeader({
   user,
   onLogout,
   onToggleMobileSidebar,
-  unreadCount = 3,
+  unreadCount = 0,
   onOpenNotifications,
   onOpenSettings,
 }) {

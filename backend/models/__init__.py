@@ -8,6 +8,10 @@ from models.guide_specialization import GuideSpecialization
 from models.guide_allocation import GuideAllocation
 from models.user_role import UserRole
 from models.past_project import PastProject
+from models.review_schedule import ReviewSchedule
+from models.academic_calendar import AcademicCalendarEvent
+from models.activity_log import ActivityLog
+from models.announcement import Announcement
 
 __all__ = [
     'User',
@@ -24,5 +28,9 @@ __all__ = [
     'GuideSpecialization',
     'GuideAllocation',
     'UserRole',
-    'PastProject'
+    'PastProject',
+    'ReviewSchedule',
+    'AcademicCalendarEvent',
+    'ActivityLog',
+    'Announcement'
 ]

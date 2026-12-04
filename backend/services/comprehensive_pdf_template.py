@@ -26,7 +26,7 @@ def get_college_logo():
             return Image(path, width=25*mm, height=25*mm)
     return Paragraph("<b>GNDEC</b>", ParagraphStyle('Logo', fontSize=8, alignment=TA_CENTER))
 
-def build_comprehensive_pdf(all_data):
+def build_comprehensive_pdf(all_data, academic_year='2026-27', department='Computer Science & Engineering'):
     """Build a comprehensive PDF report for all phases and reviews
     
     Args:
@@ -90,11 +90,12 @@ def build_comprehensive_pdf(all_data):
     story = []
     
     # Header with logo and college info
+    dept_label = department or 'Computer Science & Engineering'
     header_data = [[
         get_college_logo(),
         Paragraph("<b>GURU NANAK DEV ENGINEERING COLLEGE, BIDAR 585403</b><br/>"
                  "<font size=9>Affiliated to VTU Belagavi & Approved by AICTE New Delhi</font><br/>"
-                 "<font size=10><b>Department of Computer Science Engineering</b></font>", college_title_style)
+                 f"<font size=10><b>Department of {dept_label}</b></font>", college_title_style)
     ]]
     
     header_table = Table(header_data, colWidths=[30*mm, 150*mm])
@@ -108,10 +109,11 @@ def build_comprehensive_pdf(all_data):
     story.append(header_table)
     story.append(Spacer(1, 8))
     
-    # Academic info
+    # Academic info (Department-level)
+    acad_year = (academic_year or '2026-27').replace('–', '-')
     academic_data = [[
-        "Academic Year: 2024-25",
-        "Semester: VII"
+        f"Academic Year: {acad_year}",
+        "Department Evaluation Summary"
     ]]
     academic_table = Table(academic_data, colWidths=[90*mm, 90*mm])
     academic_table.setStyle(TableStyle([
@@ -129,7 +131,8 @@ def build_comprehensive_pdf(all_data):
     story.append(Spacer(1, 15))
     
     # Process each phase-review combination
-    for idx, ((phase, review), data) in enumerate(sorted(all_data.items())):
+    rendered_sections = 0
+    for (phase, review), data in sorted(all_data.items()):
         students_by_group = data['groups']
         
         if not students_by_group:
@@ -139,19 +142,6 @@ def build_comprehensive_pdf(all_data):
         criteria = get_criteria_labels(phase, review)
         max_marks = get_max_marks(phase, review)
         
-        # Add page break between sections
-        if idx > 0:
-            story.append(PageBreak())
-            # Add header again for new page
-            story.append(header_table)
-            story.append(Spacer(1, 8))
-        
-        # Phase and review header
-        phase_roman = "I" if phase == 1 else "II"
-        review_roman = "I" if review == 1 else "II"
-        story.append(Paragraph(f"PHASE - {phase_roman}, REVIEW - {review_roman}", section_style))
-        story.append(Spacer(1, 12))
-        
         # Collect all students for this phase-review
         all_students = []
         for group_no, student_list in sorted(students_by_group.items()):
@@ -159,6 +149,19 @@ def build_comprehensive_pdf(all_data):
         
         if not all_students:
             continue
+
+        # Add page break only between non-empty sections
+        if rendered_sections > 0:
+            story.append(PageBreak())
+            story.append(header_table)
+            story.append(Spacer(1, 8))
+        rendered_sections += 1
+        
+        # Phase and review header
+        phase_roman = "I" if phase == 1 else "II"
+        review_roman = "I" if review == 1 else "II"
+        story.append(Paragraph(f"PHASE - {phase_roman}, REVIEW - {review_roman}", section_style))
+        story.append(Spacer(1, 12))
         
         # Create simple summary table with better formatting - prevent word breaking in headers
         # Increased leading to prevent text collision
@@ -178,14 +181,16 @@ def build_comprehensive_pdf(all_data):
             # Smart wrapping to prevent awkward word breaks
             crit_clean = crit.replace(' and ', '<br/>and<br/>')  # Break before 'and'
             
-            if 'Literature' in crit:
+            if 'Report' in crit or 'Document' in crit:
+                header_text = f"<b>Project Report /<br/>Document Quality<br/>({max_marks[i-1]})</b>"
+            elif 'Literature' in crit:
                 header_text = f"<b>Literature<br/>Survey<br/>({max_marks[i-1]})</b>"
             elif 'Problem' in crit and 'Identification' in crit:
                 header_text = f"<b>Problem<br/>Identification<br/>({max_marks[i-1]})</b>"
-            elif 'presentation' in crit or 'Presentation' in crit:
-                header_text = f"<b>Project<br/>presentation<br/>Skill<br/>({max_marks[i-1]})</b>"
-            elif 'Question' in crit or 'answer' in crit:
-                header_text = f"<b>Question<br/>and answer<br/>session<br/>({max_marks[i-1]})</b>"
+            elif 'Presentation' in crit or 'presentation' in crit:
+                header_text = f"<b>Project<br/>Presentation<br/>({max_marks[i-1]})</b>"
+            elif 'Question' in crit or 'Viva' in crit or 'answer' in crit:
+                header_text = f"<b>Q&amp;A /<br/>Viva<br/>({max_marks[i-1]})</b>"
             elif len(crit) > 15:
                 # For other long names, split by words
                 words = crit.split()
@@ -202,7 +207,8 @@ def build_comprehensive_pdf(all_data):
             
             table_data[0].append(Paragraph(header_text, header_style_criteria))
         
-        table_data[0].append(Paragraph("<b>Total<br/>(50)</b>", header_style_sm))
+        stage_total = sum(max_marks) if max_marks else 100
+        table_data[0].append(Paragraph(f"<b>Total<br/>({stage_total})</b>", header_style_sm))
         
         # Add student data with proper formatting
         for idx, (student, ev) in enumerate(sorted(all_students, key=lambda x: (str(getattr(x[0], 'group_no', None) or getattr(x[0], 'team_id', '') or ''), str(getattr(x[0], 'name', None) or getattr(x[0], 'full_name', '') or ''))), 1):
@@ -284,9 +290,26 @@ def build_comprehensive_pdf(all_data):
         story.append(summary_table)
         story.append(Spacer(1, 20))
     
-    if len(story) <= 4:
-        story.append(Spacer(1, 25))
+    if rendered_sections == 0:
+        story.append(Spacer(1, 20))
         story.append(Paragraph("<b>No student review evaluation records found in the database yet.</b>", info_style))
+
+    # Official Signatories Block
+    story.append(Spacer(1, 28))
+    sig_style = ParagraphStyle('Sig', fontSize=9, alignment=TA_CENTER, leading=12)
+    sig_table = Table(
+        [[
+            Paragraph("__________________________<br/><b>Faculty Project Guide(s)</b>", sig_style),
+            Paragraph("__________________________<br/><b>Project Coordinator</b>", sig_style),
+            Paragraph("__________________________<br/><b>Head of Department (HOD)</b>", sig_style),
+        ]],
+        colWidths=[60*mm, 60*mm, 60*mm]
+    )
+    sig_table.setStyle(TableStyle([
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+    ]))
+    story.append(sig_table)
 
     # Build PDF
     doc.build(story)

@@ -251,9 +251,13 @@ export const checkProjectSimilarity = async (title, leaderEmail, threshold = 40.
   }
 };
 
-export const fetchPastProjects = async (q = '', sourcePeriod = '') => {
+export const fetchPastProjects = async (q = '', sourcePeriod = '', needsManualReview = '') => {
   try {
-    const response = await API.get('/admin/past-projects', { params: { q, source_period: sourcePeriod } });
+    const params = { q, source_period: sourcePeriod };
+    if (needsManualReview !== '' && needsManualReview !== null && needsManualReview !== undefined) {
+      params.needs_manual_review = needsManualReview;
+    }
+    const response = await API.get('/admin/past-projects', { params });
     return response.data;
   } catch (error) {
     return { success: false, projects: [] };
@@ -266,6 +270,26 @@ export const addPastProject = async (projectData) => {
     return response.data;
   } catch (error) {
     throw error.response?.data || { success: false, message: 'Failed to add past project.' };
+  }
+};
+
+export const updatePastProject = async (id, projectData) => {
+  try {
+    const response = await API.put(`/admin/past-projects/${id}`, projectData);
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || { success: false, message: 'Failed to update past project.' };
+  }
+};
+
+export const importPastProjectsPdf = async (formData) => {
+  try {
+    const response = await API.post('/admin/past-projects/import-pdf', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || { success: false, message: 'Failed to import past projects PDF.' };
   }
 };
 
@@ -447,6 +471,28 @@ export const markAllNotificationsRead = async (email) => {
   }
 };
 
+export const fetchUnreadNotifications = async (email) => {
+  try {
+    const savedUser = JSON.parse(localStorage.getItem('prmes_user') || '{}');
+    const userEmail = email || savedUser.email;
+    const response = await API.get('/notifications/unread', { params: userEmail ? { email: userEmail } : {} });
+    return response.data;
+  } catch (error) {
+    return null;
+  }
+};
+
+export const fetchNotificationHistory = async (email) => {
+  try {
+    const savedUser = JSON.parse(localStorage.getItem('prmes_user') || '{}');
+    const userEmail = email || savedUser.email;
+    const response = await API.get('/notifications/history', { params: userEmail ? { email: userEmail } : {} });
+    return response.data;
+  } catch (error) {
+    return null;
+  }
+};
+
 export const fetchGuideProfile = async () => {
   try {
     const response = await API.get('/guide/profile');
@@ -537,9 +583,33 @@ export const sendGuideFeedback = async (feedbackData) => {
   }
 };
 
-export const fetchGuideNotifications = async () => {
+export const fetchGuideNotifications = async (email) => {
   try {
-    const response = await API.get('/guide/notifications');
+    const savedUser = JSON.parse(localStorage.getItem('prmes_user') || '{}');
+    const userEmail = email || savedUser.email;
+    const response = await API.get('/guide/notifications', { params: userEmail ? { email: userEmail } : {} });
+    return response.data;
+  } catch (error) {
+    return null;
+  }
+};
+
+export const fetchGuideUnreadNotifications = async (email) => {
+  try {
+    const savedUser = JSON.parse(localStorage.getItem('prmes_user') || '{}');
+    const userEmail = email || savedUser.email;
+    const response = await API.get('/guide/notifications/unread', { params: userEmail ? { email: userEmail } : {} });
+    return response.data;
+  } catch (error) {
+    return null;
+  }
+};
+
+export const fetchGuideNotificationHistory = async (email) => {
+  try {
+    const savedUser = JSON.parse(localStorage.getItem('prmes_user') || '{}');
+    const userEmail = email || savedUser.email;
+    const response = await API.get('/guide/notifications/history', { params: userEmail ? { email: userEmail } : {} });
     return response.data;
   } catch (error) {
     return null;
@@ -615,6 +685,78 @@ export const createCoordinatorReview = async (reviewData) => {
   }
 };
 
+export const updateCoordinatorReview = async (reviewId, reviewData) => {
+  try {
+    const response = await API.put(`/coordinator/reviews/${reviewId}`, reviewData);
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || { success: false, message: 'Failed to update review.' };
+  }
+};
+
+export const deleteCoordinatorReview = async (reviewId) => {
+  try {
+    const response = await API.delete(`/coordinator/reviews/${reviewId}`);
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || { success: false, message: 'Failed to delete review.' };
+  }
+};
+
+export const fetchCoordinatorPanelCandidates = async () => {
+  try {
+    const response = await API.get('/coordinator/panel-candidates');
+    return response.data;
+  } catch (error) {
+    return null;
+  }
+};
+
+export const fetchSharedCalendarEvents = async () => {
+  try {
+    const response = await API.get('/calendar-events');
+    return response.data;
+  } catch (error) {
+    return null;
+  }
+};
+
+export const fetchCoordinatorCalendarEvents = async () => {
+  try {
+    const response = await API.get('/coordinator/calendar-events');
+    return response.data;
+  } catch (error) {
+    return null;
+  }
+};
+
+export const createCoordinatorCalendarEvent = async (eventData) => {
+  try {
+    const response = await API.post('/coordinator/calendar-events', eventData);
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || { success: false, message: 'Failed to create calendar event.' };
+  }
+};
+
+export const updateCoordinatorCalendarEvent = async (eventId, eventData) => {
+  try {
+    const response = await API.put(`/coordinator/calendar-events/${eventId}`, eventData);
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || { success: false, message: 'Failed to update calendar event.' };
+  }
+};
+
+export const deleteCoordinatorCalendarEvent = async (eventId) => {
+  try {
+    const response = await API.delete(`/coordinator/calendar-events/${eventId}`);
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || { success: false, message: 'Failed to delete calendar event.' };
+  }
+};
+
 export const fetchCoordinatorDocuments = async () => {
   try {
     const response = await API.get('/coordinator/documents');
@@ -642,6 +784,62 @@ export const fetchCoordinatorReports = async () => {
   }
 };
 
+export const downloadCoordinatorReportFile = async (endpointPath, fallbackFilename) => {
+  try {
+    const response = await API.get(endpointPath, {
+      responseType: 'blob',
+    });
+
+    const blob = response.data;
+    if (!blob || blob.size === 0) {
+      throw { success: false, message: 'Server returned an empty report file.' };
+    }
+
+    // Check if backend returned a JSON error masquerading as a blob
+    if (blob.type && blob.type.includes('application/json')) {
+      const text = await blob.text();
+      let errData = {};
+      try {
+        errData = JSON.parse(text);
+      } catch (e) {}
+      throw { success: false, message: errData.message || 'Failed to generate report.' };
+    }
+
+    let filename = fallbackFilename;
+    const disposition = response.headers && response.headers['content-disposition'];
+    if (disposition) {
+      const match = disposition.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i);
+      if (match && match[1]) {
+        filename = match[1].trim();
+      }
+    }
+
+    const blobUrl = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.setAttribute('download', filename);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(blobUrl);
+
+    return { success: true, filename };
+  } catch (error) {
+    if (error?.response?.data instanceof Blob) {
+      try {
+        const text = await error.response.data.text();
+        const parsed = JSON.parse(text);
+        throw { success: false, message: parsed.message || 'Failed to generate report.' };
+      } catch (parseErr) {
+        if (parseErr && parseErr.message && parseErr.success === false) {
+          throw parseErr;
+        }
+      }
+    }
+    throw error?.response?.data || error || { success: false, message: 'Failed to download report.' };
+  }
+};
+
 export const fetchCoordinatorNotifications = async () => {
   try {
     const response = await API.get('/coordinator/notifications');
@@ -655,12 +853,42 @@ export const fetchCoordinatorNotifications = async () => {
    ADMIN DASHBOARD ENDPOINTS
    =================================================================== */
 
+export const extractApiError = (error, fallbackMessage) => {
+  const status = error?.response?.status;
+  const data = error?.response?.data;
+  if (data && typeof data === 'object' && data.message) {
+    return { ...data, status };
+  }
+  if (!error?.response || (status >= 500 && (!data || typeof data === 'string'))) {
+    return {
+      success: false,
+      status: status || 0,
+      networkError: true,
+      message: 'Cannot reach Flask backend server on port 5000. Verify Flask and MySQL are running.',
+    };
+  }
+  return {
+    success: false,
+    status: status || 0,
+    message: error?.message || fallbackMessage,
+  };
+};
+
+export const fetchSystemHealth = async () => {
+  try {
+    const response = await API.get('/health');
+    return response.data;
+  } catch (error) {
+    return extractApiError(error, 'Health check failed.');
+  }
+};
+
 export const fetchAdminDashboard = async (email, adminId) => {
   try {
     const response = await API.get('/admin/dashboard', { params: { email, admin_id: adminId } });
     return response.data;
   } catch (error) {
-    return null;
+    throw extractApiError(error, 'Unable to load Admin Dashboard metrics from MySQL.');
   }
 };
 
@@ -673,6 +901,17 @@ export const fetchAdminDepartments = async (email) => {
   }
 };
 
+export const fetchAdminDepartmentDetails = async (deptId, email, adminId) => {
+  try {
+    const response = await API.get(`/admin/departments/${deptId}`, {
+      params: { email, admin_id: adminId },
+    });
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || { success: false, message: 'Failed to load department details.' };
+  }
+};
+
 export const createAdminDepartment = async (deptData) => {
   try {
     const response = await API.post('/admin/departments', deptData);
@@ -682,9 +921,94 @@ export const createAdminDepartment = async (deptData) => {
   }
 };
 
-export const fetchAdminUsers = async (email, role, search) => {
+export const updateAdminDepartment = async (deptId, deptData) => {
   try {
-    const response = await API.get('/admin/users', { params: { email, role, search } });
+    const response = await API.patch(`/admin/departments/${deptId}`, deptData);
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || { success: false, message: 'Failed to update department.' };
+  }
+};
+
+export const fetchAdminAlerts = async () => {
+  try {
+    const response = await API.get('/admin/alerts');
+    return response.data;
+  } catch (error) {
+    return null;
+  }
+};
+
+export const fetchAdminHods = async () => {
+  try {
+    const response = await API.get('/admin/hods');
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || { success: false, message: 'Failed to load HOD accounts.' };
+  }
+};
+
+export const registerAdminHod = async (hodData) => {
+  try {
+    const response = await API.post('/admin/hods', hodData);
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || { success: false, message: 'Failed to register HOD account.' };
+  }
+};
+
+export const fetchHodDashboard = async (email, hodId) => {
+  try {
+    const params = {};
+    if (email) params.email = email;
+    if (hodId) params.hod_id = hodId;
+    const response = await API.get('/hod/dashboard', { params });
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || { success: false, message: 'Failed to load HOD portal data.' };
+  }
+};
+
+export const changeHodPassword = async (passwordData) => {
+  try {
+    const response = await API.post('/hod/change-password', passwordData);
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || { success: false, message: 'Failed to update HOD password.' };
+  }
+};
+
+export const fetchHodDomains = async () => {
+  try {
+    const response = await API.get('/hod/domains');
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || { success: false, message: 'Failed to load department domains.' };
+  }
+};
+
+export const fetchHodDomainDetails = async (domainName) => {
+  try {
+    const response = await API.get('/hod/domains/details', {
+      params: { domain: domainName },
+    });
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || { success: false, message: 'Failed to load department domain details.' };
+  }
+};
+
+export const downloadHodReportFile = async (endpointPath, fallbackFilename) => {
+  return downloadCoordinatorReportFile(endpointPath, fallbackFilename);
+};
+
+export const fetchAdminUsers = async (email, role, search, departmentId = null) => {
+  try {
+    const params = { email, role, search };
+    if (departmentId !== null && departmentId !== undefined && departmentId !== '') {
+      params.department_id = departmentId;
+    }
+    const response = await API.get('/admin/users', { params });
     return response.data;
   } catch (error) {
     return null;
@@ -735,6 +1059,15 @@ export const importAdminFaculty = async (formData) => {
     return response.data;
   } catch (error) {
     throw error.response?.data || { success: false, message: 'Failed to import faculty.' };
+  }
+};
+
+export const resendAdminFacultyCredentials = async (userId) => {
+  try {
+    const response = await API.post(`/admin/faculty/${userId}/resend-credentials`);
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || { success: false, message: 'Failed to resend faculty credentials email.' };
   }
 };
 
@@ -803,14 +1136,35 @@ export const fetchAdminDomains = async (email) => {
   }
 };
 
-export const fetchAdminDomainStats = async (email) => {
+export const fetchAdminDomainStats = async (email, departmentId = null) => {
   try {
     const savedUser = JSON.parse(localStorage.getItem('prmes_user') || '{}');
     const userEmail = email || savedUser.email;
-    const response = await API.get('/admin/domain-stats', { params: { email: userEmail } });
+    const params = { email: userEmail };
+    if (departmentId !== null && departmentId !== undefined && departmentId !== '') {
+      params.department_id = departmentId;
+    }
+    const response = await API.get('/admin/domain-stats', { params });
     return response.data;
   } catch (error) {
     return null;
+  }
+};
+
+export const fetchAdminDomainDetails = async (domainName, departmentId = null) => {
+  try {
+    const savedUser = JSON.parse(localStorage.getItem('prmes_user') || '{}');
+    const params = {
+      domain: domainName,
+      email: savedUser.email,
+    };
+    if (departmentId !== null && departmentId !== undefined && departmentId !== '') {
+      params.department_id = departmentId;
+    }
+    const response = await API.get('/admin/domains/details', { params });
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || { success: false, message: 'Failed to load domain details.' };
   }
 };
 
@@ -823,31 +1177,52 @@ export const createAdminDomain = async (domainData) => {
   }
 };
 
-export const fetchAdminReviews = async () => {
+export const fetchAdminReviews = async (departmentId = null) => {
   try {
-    const response = await API.get('/admin/reviews');
+    const params = {};
+    if (departmentId !== null && departmentId !== undefined && departmentId !== '') {
+      params.department_id = departmentId;
+    }
+    const response = await API.get('/admin/reviews', { params });
     return response.data;
   } catch (error) {
     return null;
   }
 };
 
-export const fetchAdminEvaluations = async () => {
+export const fetchAdminEvaluations = async (departmentId = null) => {
   try {
-    const response = await API.get('/admin/evaluations');
+    const params = {};
+    if (departmentId !== null && departmentId !== undefined && departmentId !== '') {
+      params.department_id = departmentId;
+    }
+    const response = await API.get('/admin/evaluations', { params });
     return response.data;
   } catch (error) {
     return null;
   }
 };
 
-export const fetchAdminReports = async () => {
+export const fetchAdminReports = async (departmentId = null) => {
   try {
-    const response = await API.get('/admin/reports');
+    const params = {};
+    if (departmentId !== null && departmentId !== undefined && departmentId !== '') {
+      params.department_id = departmentId;
+    }
+    const response = await API.get('/admin/reports', { params });
     return response.data;
   } catch (error) {
     return null;
   }
+};
+
+export const downloadAdminReportFile = async (endpointPath, fallbackFilename, departmentId = null) => {
+  const sep = endpointPath.includes('?') ? '&' : '?';
+  const target =
+    departmentId !== null && departmentId !== undefined && departmentId !== ''
+      ? `${endpointPath}${sep}department_id=${encodeURIComponent(departmentId)}`
+      : endpointPath;
+  return downloadCoordinatorReportFile(target, fallbackFilename);
 };
 
 export const fetchAdminAnnouncements = async () => {
@@ -904,12 +1279,21 @@ export const updateAdminStudent = async (studentId, studentData) => {
   }
 };
 
-export const deleteAdminStudent = async (studentId) => {
+export const deleteAdminStudent = async (studentId, confirm = true) => {
   try {
-    const response = await API.delete(`/admin/students/${studentId}`);
+    const response = await API.delete(`/admin/students/${studentId}`, { data: { confirm } });
     return response.data;
   } catch (error) {
     throw error.response?.data || { success: false, message: 'Failed to delete student.' };
+  }
+};
+
+export const updateAdminStudentStatus = async (studentId, payload) => {
+  try {
+    const response = await API.patch(`/admin/students/${studentId}/status`, payload);
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || { success: false, message: 'Failed to update student account status.' };
   }
 };
 
@@ -931,12 +1315,57 @@ export const updateAdminGuide = async (guideId, guideData) => {
   }
 };
 
-export const deleteAdminGuide = async (guideId) => {
+export const updateAdminGuideStatus = async (guideId, payload) => {
   try {
-    const response = await API.delete(`/admin/guides/${guideId}`);
+    const response = await API.patch(`/admin/guides/${guideId}/status`, payload);
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || { success: false, message: 'Failed to update project guide status.' };
+  }
+};
+
+export const deleteAdminGuide = async (guideId, confirm = true) => {
+  try {
+    const response = await API.delete(`/admin/guides/${guideId}`, { data: { confirm } });
     return response.data;
   } catch (error) {
     throw error.response?.data || { success: false, message: 'Failed to delete guide.' };
+  }
+};
+
+export const fetchHodStudents = async (params = {}) => {
+  try {
+    const response = await API.get('/hod/students', { params });
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || { success: false, message: 'Failed to fetch department students.' };
+  }
+};
+
+export const updateHodStudentStatus = async (studentId, payload) => {
+  try {
+    const response = await API.patch(`/hod/students/${studentId}/status`, payload);
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || { success: false, message: 'Failed to update department student status.' };
+  }
+};
+
+export const fetchHodGuides = async (params = {}) => {
+  try {
+    const response = await API.get('/hod/guides', { params });
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || { success: false, message: 'Failed to fetch department project guides.' };
+  }
+};
+
+export const updateHodGuideStatus = async (guideId, payload) => {
+  try {
+    const response = await API.patch(`/hod/guides/${guideId}/status`, payload);
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || { success: false, message: 'Failed to update department guide status.' };
   }
 };
 
@@ -985,9 +1414,13 @@ export const deleteAdminTeam = async (teamId) => {
   }
 };
 
-export const fetchAdminAllocations = async () => {
+export const fetchAdminAllocations = async (departmentId = null) => {
   try {
-    const response = await API.get('/admin/allocations');
+    const params = {};
+    if (departmentId !== null && departmentId !== undefined && departmentId !== '') {
+      params.department_id = departmentId;
+    }
+    const response = await API.get('/admin/allocations', { params });
     return response.data;
   } catch (error) {
     return null;
@@ -1009,6 +1442,28 @@ export const removeAdminGuide = async (allocationData) => {
     return response.data;
   } catch (error) {
     throw error.response?.data || { success: false, message: 'Failed to remove guide.' };
+  }
+};
+
+export const retryAdminPendingAllocations = async (teamId = null, departmentId = null) => {
+  try {
+    const payload = { team_id: teamId };
+    if (departmentId !== null && departmentId !== undefined && departmentId !== '') {
+      payload.department_id = departmentId;
+    }
+    const response = await API.post('/admin/allocations/retry-pending', payload);
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || { success: false, message: 'Failed to retry pending allocations.' };
+  }
+};
+
+export const retryCoordinatorPendingAllocations = async (teamId = null) => {
+  try {
+    const response = await API.post('/coordinator/allocations/retry-pending', { team_id: teamId });
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || { success: false, message: 'Failed to retry pending allocations.' };
   }
 };
 
@@ -1100,7 +1555,10 @@ export const importAdminMarksExcel = async (formData) => {
 
 export const getBackendBaseUrl = () => {
   if (import.meta.env.VITE_BACKEND_URL) {
-    return import.meta.env.VITE_BACKEND_URL.replace(/\/$/, '');
+    const envUrl = import.meta.env.VITE_BACKEND_URL.replace(/\/$/, '');
+    if (!envUrl.includes(':5173')) {
+      return envUrl;
+    }
   }
   if (typeof window !== 'undefined') {
     const hostname = window.location.hostname || 'localhost';
@@ -1126,6 +1584,136 @@ export const getDocumentUrl = (filePath) => {
   return `${baseUrl}${encodedPath}`;
 };
 
+export const getDocumentFileUrl = (doc) => {
+  if (!doc) return '';
+  if (doc.file_url) {
+    if (doc.file_url.startsWith('http://') || doc.file_url.startsWith('https://')) {
+      return doc.file_url;
+    }
+    return `${getBackendBaseUrl()}${doc.file_url.startsWith('/') ? '' : '/'}${doc.file_url}`;
+  }
+  return getDocumentUrl(doc.filePath || doc.file_path);
+};
+
+const _getStoredUserAuth = (explicitUser) => {
+  if (explicitUser && (explicitUser.email || explicitUser.student_id || explicitUser.id)) {
+    return explicitUser;
+  }
+  try {
+    const saved = localStorage.getItem('prmes_user');
+    return saved ? JSON.parse(saved) : {};
+  } catch (e) {
+    return {};
+  }
+};
+
+export const getAuthorizedDocumentUrl = (doc, explicitUser = null) => {
+  if (!doc) return '';
+  if (typeof doc === 'string') return getDocumentUrl(doc);
+
+  const authUser = _getStoredUserAuth(explicitUser);
+  const identifier = authUser.email || authUser.student_id || authUser.id || '';
+  const query = identifier ? `?email=${encodeURIComponent(identifier)}` : '';
+
+  if (doc.id) {
+    const role = (authUser.role || '').toUpperCase();
+    if (role === 'GUIDE') {
+      return `${getBackendBaseUrl()}/api/guide/documents/${doc.id}/file${query}`;
+    }
+    if (role === 'COORDINATOR' || role === 'ADMIN') {
+      return `${getBackendBaseUrl()}/api/coordinator/documents/${doc.id}/file${query}`;
+    }
+    return `${getBackendBaseUrl()}/api/student/documents/${doc.id}/file${query}`;
+  }
+
+  return getDocumentFileUrl(doc);
+};
+
+export const openDocumentPreview = async (docOrPath, explicitUser = null) => {
+  const targetUrl =
+    typeof docOrPath === 'string'
+      ? getDocumentUrl(docOrPath)
+      : getAuthorizedDocumentUrl(docOrPath, explicitUser);
+
+  if (!targetUrl) {
+    return { ok: false, errorCode: 'MISSING_URL', message: 'Document file URL is unavailable.' };
+  }
+
+  const authUser = _getStoredUserAuth(explicitUser);
+  const headers = {};
+  if (authUser.email) headers['X-User-Email'] = authUser.email;
+  if (authUser.admin_id || authUser.id || authUser.student_id) {
+    headers['X-Admin-ID'] = String(authUser.admin_id || authUser.id || authUser.student_id);
+  }
+
+  const expectedName =
+    typeof docOrPath === 'string'
+      ? docOrPath
+      : docOrPath?.file_name || docOrPath?.fileName || docOrPath?.file_path || docOrPath?.filePath || '';
+  const expectsPdf = expectedName.toLowerCase().split('?')[0].endsWith('.pdf');
+
+  try {
+    let checkRes = await fetch(targetUrl, { method: 'HEAD', headers });
+    if (checkRes.status === 405) {
+      checkRes = await fetch(targetUrl, { method: 'GET', headers: { ...headers, Range: 'bytes=0-15' } });
+    }
+
+    const contentType = (checkRes.headers.get('content-type') || '').toLowerCase();
+
+    if (!checkRes.ok) {
+      let errMsg = '';
+      let errorCode = checkRes.headers.get('x-error-code') || '';
+      try {
+        const errRes = await fetch(targetUrl, { method: 'GET', headers });
+        const errCt = (errRes.headers.get('content-type') || '').toLowerCase();
+        if (errCt.includes('application/json')) {
+          const payload = await errRes.json();
+          errMsg = payload.message || '';
+          errorCode = payload.error_code || errorCode;
+        }
+      } catch (e) {}
+
+      if (!errMsg) {
+        if (checkRes.status === 404) {
+          errMsg = 'Physical document file is missing from server storage. Please ask your Team Leader to re-upload.';
+        } else if (checkRes.status === 422) {
+          errMsg = 'The uploaded PDF file is corrupted or invalid and cannot be opened. Please re-upload a valid PDF document.';
+        } else if (checkRes.status === 401 || checkRes.status === 403) {
+          errMsg = 'You are not authorized to access this document.';
+        } else {
+          errMsg = `Unable to open document (HTTP ${checkRes.status}).`;
+        }
+      }
+      return { ok: false, errorCode, message: errMsg };
+    }
+
+    if (expectsPdf && !contentType.includes('application/pdf')) {
+      return {
+        ok: false,
+        errorCode: 'INVALID_CONTENT_TYPE',
+        message: 'Server did not return a valid PDF document. Please check or re-upload the file.',
+      };
+    }
+
+    if (contentType.includes('text/html') || contentType.includes('application/json')) {
+      return {
+        ok: false,
+        errorCode: 'UNEXPECTED_ERROR_PAGE',
+        message: 'Server returned an unexpected error response instead of the document file.',
+      };
+    }
+
+    window.open(targetUrl, '_blank', 'noopener,noreferrer');
+    return { ok: true, url: targetUrl };
+  } catch (err) {
+    return {
+      ok: false,
+      errorCode: 'NETWORK_ERROR',
+      message: 'Could not reach the document server on port 5000. Please verify the backend server is running.',
+    };
+  }
+};
+
 export const getComprehensiveReportUrl = () => {
   return `${getBackendBaseUrl()}/api/coordinator/reports/comprehensive-pdf`;
 };
@@ -1138,8 +1726,72 @@ export const getStudentMarksPdfUrl = (studentId, phase = 1, review = 1) => {
   return `${getBackendBaseUrl()}/api/coordinator/reports/student-pdf/${studentId}?phase=${phase}&review=${review}`;
 };
 
-export const getOwnMarksPdfUrl = (email, phase = 1, review = 1) => {
-  return `${getBackendBaseUrl()}/api/student/marks-card-pdf?email=${encodeURIComponent(email || '')}&phase=${phase}&review=${review}`;
+export const getOwnMarksPdfUrl = (email, phase = 1, review = 1, reviewId = null) => {
+  const revPart = reviewId ? `&review_id=${encodeURIComponent(reviewId)}` : '';
+  return `${getBackendBaseUrl()}/api/student/marks-card-pdf?email=${encodeURIComponent(email || '')}&phase=${phase}&review=${review}${revPart}`;
+};
+
+export const fetchStudentOwnMarks = async (email) => {
+  try {
+    const savedUser = JSON.parse(localStorage.getItem('prmes_user') || '{}');
+    const userEmail = email || savedUser.email;
+    const response = await API.get('/student/marks', { params: userEmail ? { email: userEmail } : {} });
+    return response.data;
+  } catch (error) {
+    return null;
+  }
+};
+
+export const downloadOwnMarksCardPdf = async (email, phase = 1, review = 1, reviewId = null) => {
+  try {
+    const savedUser = JSON.parse(localStorage.getItem('prmes_user') || '{}');
+    const userEmail = email || savedUser.email;
+    const params = { phase, review };
+    if (userEmail) params.email = userEmail;
+    if (reviewId) params.review_id = reviewId;
+
+    const response = await API.get('/student/marks-card-pdf', {
+      params,
+      responseType: 'blob',
+    });
+
+    const contentType = String(response.headers?.['content-type'] || '').toLowerCase();
+    if (!contentType.includes('pdf')) {
+      const errText = await response.data.text();
+      try {
+        const parsed = JSON.parse(errText);
+        return { ok: false, message: parsed.message || 'Marks card PDF is not ready yet.' };
+      } catch (e) {
+        return { ok: false, message: 'Unable to download Marks Card PDF.' };
+      }
+    }
+
+    const disposition = response.headers?.['content-disposition'] || '';
+    const match = disposition.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i);
+    const fileName = match ? decodeURIComponent(match[1]) : `CIE_Marks_Card_Phase${phase}_Review${review}.pdf`;
+
+    const blob = new Blob([response.data], { type: 'application/pdf' });
+    const blobUrl = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => window.URL.revokeObjectURL(blobUrl), 2500);
+    return { ok: true, fileName };
+  } catch (error) {
+    if (error?.response?.data instanceof Blob) {
+      try {
+        const txt = await error.response.data.text();
+        const parsed = JSON.parse(txt);
+        return { ok: false, message: parsed.message || 'Marks Card PDF cannot be downloaded yet.' };
+      } catch (e) {
+        // fallback below
+      }
+    }
+    return { ok: false, message: error?.response?.data?.message || 'Failed to download Marks Card PDF.' };
+  }
 };
 
 export const importCoordinatorMarksExcel = async (formData) => {

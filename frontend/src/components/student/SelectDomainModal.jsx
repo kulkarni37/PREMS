@@ -18,14 +18,17 @@ export default function SelectDomainModal({ isOpen, onClose, currentDomain, onDo
   const handleSubmit = async () => {
     try {
       setSubmitting(true);
-      await selectStudentDomain({
+      const res = await selectStudentDomain({
         domain: selected,
         teamId: team?.team_id,
         leaderEmail: user?.email || user?.student_id || user?.usn,
         user_id: user?.id
       });
+      if (res && res.message) {
+        alert(res.message);
+      }
     } catch (err) {
-      // Backend placeholder notice - proceed with local state update
+      alert(err?.message || 'Failed to select domain.');
     } finally {
       setSubmitting(false);
       onDomainSelected(selected);

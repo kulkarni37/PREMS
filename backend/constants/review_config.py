@@ -3,51 +3,37 @@ Review Configuration
 Defines criteria and marks for each phase/review combination
 """
 
+STANDARD_100_CRITERIA = [
+    {'name': 'Project Report / Document Quality', 'db_field': 'criteria1', 'max_marks': 50, 'guide_marks': True, 'is_common': True},
+    {'name': 'Project Presentation', 'db_field': 'criteria2', 'max_marks': 25, 'guide_marks': False, 'is_common': False},
+    {'name': 'Question and Answer (Viva)', 'db_field': 'criteria3', 'max_marks': 25, 'guide_marks': False, 'is_common': False},
+]
+
 REVIEW_CRITERIA = {
-    (1, 1): {  # Phase 1 Review 1
-        'criteria': [
-            {'name': 'Literature Survey', 'db_field': 'criteria1', 'max_marks': 20, 'guide_marks': True},
-            {'name': 'Problem Identification', 'db_field': 'criteria2', 'max_marks': 10, 'guide_marks': True},
-            {'name': 'Project presentation skill', 'db_field': 'criteria3', 'max_marks': 10, 'guide_marks': False},
-            {'name': 'Question and answer session', 'db_field': 'criteria4', 'max_marks': 10, 'guide_marks': False},
-        ],
-        'total': 50,
+    (1, 1): {  # Phase 1 Review 1 (Synopsis)
+        'criteria': [dict(c) for c in STANDARD_100_CRITERIA],
+        'total': 100,
         'guide_section_label': 'Marks allotted by Project Guide',
         'committee_section_label': 'Marks allotted by Committee',
         'title': 'PHASE - I REVIEW - I'
     },
-    (1, 2): {  # Phase 1 Review 2
-        'criteria': [
-            {'name': 'Objectives', 'db_field': 'criteria1', 'max_marks': 10, 'guide_marks': True},
-            {'name': 'Methodology', 'db_field': 'criteria2', 'max_marks': 10, 'guide_marks': True},
-            {'name': 'Project presentation skill', 'db_field': 'criteria3', 'max_marks': 15, 'guide_marks': False},
-            {'name': 'Question and answer session', 'db_field': 'criteria4', 'max_marks': 15, 'guide_marks': False},
-        ],
-        'total': 50,
+    (1, 2): {  # Phase 1 Review 2 (Project Report + Project PPT)
+        'criteria': [dict(c) for c in STANDARD_100_CRITERIA],
+        'total': 100,
         'guide_section_label': 'Marks allotted by Project Guide',
         'committee_section_label': 'Marks allotted by Committee',
         'title': 'PHASE - I REVIEW - II'
     },
-    (2, 1): {  # Phase 2 Review 1
-        'criteria': [
-            {'name': 'Preliminary studies', 'db_field': 'criteria1', 'max_marks': 15, 'guide_marks': True},
-            {'name': 'Execution & Result Analysis', 'db_field': 'criteria2', 'max_marks': 15, 'guide_marks': True},
-            {'name': 'Project presentation skill', 'db_field': 'criteria3', 'max_marks': 10, 'guide_marks': False},
-            {'name': 'Question and answer session', 'db_field': 'criteria4', 'max_marks': 10, 'guide_marks': False},
-        ],
-        'total': 50,
+    (2, 1): {  # Phase 2 Review 1 (Project PPT)
+        'criteria': [dict(c) for c in STANDARD_100_CRITERIA],
+        'total': 100,
         'guide_section_label': 'Marks allotted by Project Guide',
         'committee_section_label': 'Marks allotted by Committee',
         'title': 'PHASE - II REVIEW - I'
     },
-    (2, 2): {  # Phase 2 Review 2
-        'criteria': [
-            {'name': 'Conclusion & Future scope of work', 'db_field': 'criteria1', 'max_marks': 10, 'guide_marks': True},
-            {'name': 'Publication of project work', 'db_field': 'criteria2', 'max_marks': 10, 'guide_marks': True},
-            {'name': 'Project presentation skill', 'db_field': 'criteria3', 'max_marks': 15, 'guide_marks': False},
-            {'name': 'Question and answer session', 'db_field': 'criteria4', 'max_marks': 15, 'guide_marks': False},
-        ],
-        'total': 50,
+    (2, 2): {  # Phase 2 Review 2 (Final Project Report + Final Project PPT)
+        'criteria': [dict(c) for c in STANDARD_100_CRITERIA],
+        'total': 100,
         'guide_section_label': 'Marks allotted by Project Guide',
         'committee_section_label': 'Marks allotted by Committee',
         'title': 'PHASE - II REVIEW - II'

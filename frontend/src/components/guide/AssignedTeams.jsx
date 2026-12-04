@@ -1,8 +1,14 @@
 import { useState } from 'react';
-import { motion } from 'framer-motion';
-import { PiUsersThree, PiMagnifyingGlass, PiEyeBold, PiTag, PiCalendarBlank } from 'react-icons/pi';
+import { PiUsersThree, PiMagnifyingGlass, PiTag, PiCheckCircle } from 'react-icons/pi';
 
-export default function AssignedTeams({ teams = [], onSelectTeam }) {
+function getStatusPillClass(status) {
+  if (status === 'On Track') return 'sd-urgency-pill--normal';
+  if (status === 'Needs Attention') return 'sd-urgency-pill--approaching';
+  if (status === 'Completed') return 'sd-doc-status-pill--approved';
+  return 'sd-urgency-pill--overdue';
+}
+
+export default function AssignedTeams({ teams = [] }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [activeFilter, setActiveFilter] = useState('All');
 
@@ -10,10 +16,12 @@ export default function AssignedTeams({ teams = [], onSelectTeam }) {
 
   // Filter and Search logic
   const filteredTeams = teamList.filter((team) => {
+    const q = searchTerm.toLowerCase();
     const matchesSearch =
-      (team.team_id || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (team.title || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (team.leader || '').toLowerCase().includes(searchTerm.toLowerCase());
+      (team.team_id || '').toLowerCase().includes(q) ||
+      (team.title || '').toLowerCase().includes(q) ||
+      (team.leader || '').toLowerCase().includes(q) ||
+      (team.domain || '').toLowerCase().includes(q);
 
     if (activeFilter === 'All') return matchesSearch;
     return matchesSearch && team.status === activeFilter;
@@ -85,72 +93,64 @@ export default function AssignedTeams({ teams = [], onSelectTeam }) {
         </div>
       ) : (
         <div className="gd-teams-grid">
-          {filteredTeams.map((team) => (
-            <div key={team.team_id} className="gd-team-card">
-              <div>
-                <div className="gd-team-card__head">
-                  <span className="gd-team-card__id">{team.team_id}</span>
-                  <span
-                    className={`sd-urgency-pill ${
-                      team.status === 'On Track'
-                        ? 'sd-urgency-pill--normal'
-                        : team.status === 'Needs Attention'
-                        ? 'sd-urgency-pill--approaching'
-                        : 'sd-urgency-pill--overdue'
-                    }`}
-                  >
-                    {team.status}
+          {filteredTeams.map((team) => {
+            const memberCount = Number(team.membersCount || 0);
+            const progressPct = Number(team.progress || 0);
+            return (
+              <div key={team.team_id} className="gd-team-card">
+                <div>
+                  <div className="gd-team-card__head">
+                    <span className="gd-team-card__id">{team.team_id}</span>
+                    <span className={`sd-urgency-pill ${getStatusPillClass(team.status)}`}>
+                      {team.status}
+                    </span>
+                  </div>
+
+                  <h3 className="gd-team-card__title">{team.title}</h3>
+                  <div className="gd-team-card__domain">
+                    <PiTag style={{ display: 'inline', marginRight: 4 }} />
+                    {team.domain}
+                  </div>
+                </div>
+
+                <div className="gd-team-card__meta">
+                  <div>
+                    <div className="gd-meta-label">Leader</div>
+                    <div className="gd-meta-val">{team.leader}</div>
+                  </div>
+                  <div>
+                    <div className="gd-meta-label">Members</div>
+                    <div className="gd-meta-val">
+                      {memberCount} {memberCount === 1 ? 'Student' : 'Students'}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="gd-meta-label">Current Review Stage</div>
+                    <div className="gd-meta-val" style={{ color: 'var(--accent-cyan)' }}>{team.stage}</div>
+                  </div>
+                  <div>
+                    <div className="gd-meta-label">Progress</div>
+                    <div className="gd-meta-val">{progressPct}%</div>
+                  </div>
+                </div>
+
+                {/* Progress bar line */}
+                <div style={{ width: '100%', height: 4, background: 'var(--border-hairline)', borderRadius: 999, overflow: 'hidden' }}>
+                  <div style={{ width: `${progressPct}%`, height: '100%', background: 'linear-gradient(90deg, var(--accent-cyan), #7ce9f5)' }} />
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 }}>
+                  <span style={{ fontSize: '12px', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 5 }}>
+                    <PiCheckCircle style={{ color: 'var(--accent-cyan)', fontSize: 14 }} />
+                    Assignment Status:{' '}
+                    <strong style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>
+                      {team.assignment_status || 'Assigned'}
+                    </strong>
                   </span>
                 </div>
-
-                <h3 className="gd-team-card__title">{team.title}</h3>
-                <div className="gd-team-card__domain">
-                  <PiTag style={{ display: 'inline', marginRight: 4 }} />
-                  {team.domain}
-                </div>
               </div>
-
-              <div className="gd-team-card__meta">
-                <div>
-                  <div className="gd-meta-label">Leader</div>
-                  <div className="gd-meta-val">{team.leader}</div>
-                </div>
-                <div>
-                  <div className="gd-meta-label">Members</div>
-                  <div className="gd-meta-val">{team.membersCount || 0} Students</div>
-                </div>
-                <div>
-                  <div className="gd-meta-label">Current Stage</div>
-                  <div className="gd-meta-val" style={{ color: 'var(--accent-cyan)' }}>{team.stage}</div>
-                </div>
-                <div>
-                  <div className="gd-meta-label">Progress</div>
-                  <div className="gd-meta-val">{team.progress || 0}%</div>
-                </div>
-              </div>
-
-              {/* Progress bar line */}
-              <div style={{ width: '100%', height: 4, background: 'var(--border-hairline)', borderRadius: 999, overflow: 'hidden' }}>
-                <div style={{ width: `${team.progress || 0}%`, height: '100%', background: 'linear-gradient(90deg, var(--accent-cyan), #7ce9f5)' }} />
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 }}>
-                <span style={{ fontSize: '12px', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <PiCalendarBlank /> Next: {team.deadline || 'Upcoming Stage'}
-                </span>
-
-                <motion.button
-                  className="gd-btn gd-btn-outline"
-                  style={{ padding: '6px 14px', fontSize: '12.5px' }}
-                  onClick={() => onSelectTeam(team)}
-                  whileHover={{ y: -2 }}
-                  whileTap={{ scale: 0.98 }}
-                >
-                  <PiEyeBold /> View Project
-                </motion.button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

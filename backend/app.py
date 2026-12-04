@@ -10,14 +10,29 @@ from routes.student_routes import student_bp
 from routes.admin_routes import admin_bp
 from routes.guide_routes import guide_bp
 from routes.coordinator_routes import coordinator_bp
-from models import User, Institution, Department, UserRole
+from routes.notification_routes import notification_bp
+from routes.calendar_routes import calendar_bp
+from routes.hod_routes import hod_bp
+from models import User, Institution, Department, UserRole, ReviewSchedule, AcademicCalendarEvent, ActivityLog, Announcement
 
 def create_app():
     app = Flask(__name__)
     app.config.from_object(Config)
 
     # Enable CORS for frontend integration
-    CORS(app, resources={r"/api/*": {"origins": "*"}, r"/uploads/*": {"origins": "*"}})
+    CORS(
+        app,
+        resources={r"/api/*": {"origins": "*"}, r"/uploads/*": {"origins": "*"}},
+        allow_headers=["Content-Type", "Authorization", "X-User-Email", "X-Admin-ID", "Range"],
+        expose_headers=[
+            "Content-Type",
+            "Content-Disposition",
+            "Content-Length",
+            "Content-Range",
+            "Accept-Ranges",
+            "X-Error-Code",
+        ],
+    )
 
     # Initialize extensions
     db.init_app(app)
@@ -29,55 +44,43 @@ def create_app():
     app.register_blueprint(admin_bp)
     app.register_blueprint(guide_bp)
     app.register_blueprint(coordinator_bp)
+    app.register_blueprint(notification_bp)
+    app.register_blueprint(calendar_bp)
+    app.register_blueprint(hod_bp)
 
-    @app.route('/uploads/<path:filename>')
-    @app.route('/api/uploads/<path:filename>')
+    @app.route('/api/health', methods=['GET'])
+    def health_check():
+        """Lightweight API + MySQL database connection health check."""
+        import time
+        from sqlalchemy import text
+        try:
+            t0 = time.perf_counter()
+            db.session.execute(text('SELECT 1'))
+            db_name = db.session.execute(text('SELECT DATABASE()')).scalar()
+            ping_ms = max(1, int(round((time.perf_counter() - t0) * 1000)))
+            return jsonify({
+                'success': True,
+                'api': 'Operational',
+                'database': 'Connected',
+                'database_name': db_name,
+                'ping_ms': ping_ms,
+            }), 200
+        except Exception as exc:
+            return jsonify({
+                'success': False,
+                'api': 'Operational',
+                'database': 'Disconnected',
+                'message': f'MySQL database connection error: {str(exc)}',
+            }), 503
+
+    @app.route('/uploads/<path:filename>', methods=['GET', 'HEAD'])
+    @app.route('/api/uploads/<path:filename>', methods=['GET', 'HEAD'])
     def serve_uploads(filename):
-        from flask import send_from_directory, make_response
-        from urllib.parse import unquote
+        from services.document_service import resolve_upload_path, build_document_response
+
         uploads_dir = os.path.join(app.root_path, 'uploads')
-        
-        # Decode URL-encoded characters (e.g. %20 -> space)
-        decoded_filename = unquote(filename)
-        target_path = os.path.join(uploads_dir, decoded_filename)
-        actual_filename = decoded_filename
-
-        if not os.path.exists(target_path):
-            raw_target_path = os.path.join(uploads_dir, filename)
-            if os.path.exists(raw_target_path):
-                actual_filename = filename
-            else:
-                # Generate valid PDF fallback if missing on disk
-                os.makedirs(os.path.dirname(target_path), exist_ok=True)
-                doc_title = os.path.basename(decoded_filename)
-                pdf_bytes = (
-                    b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
-                    b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
-                    b"3 0 obj\n<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R >> >> /MediaBox [0 0 612 792] /Contents 5 0 R >>\nendobj\n"
-                    b"4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n"
-                    b"5 0 obj\n<< /Length 120 >>\nstream\n"
-                    b"BT /F1 16 Tf 50 700 Td (PRMES Submission: " + doc_title.encode('latin-1', 'ignore') + b") Tj 0 -30 Td (Official Project Document) Tj ET\n"
-                    b"endstream\nendobj\nxref\n0 6\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \n0000000230 00000 n \n0000000300 00000 n \ntrailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n470\n%%EOF\n"
-                )
-                with open(target_path, 'wb') as f:
-                    f.write(pdf_bytes)
-
-        directory, file_part = os.path.split(actual_filename)
-        rel_dir = os.path.join(uploads_dir, directory) if directory else uploads_dir
-
-        response = make_response(send_from_directory(rel_dir, file_part))
-        
-        ext = os.path.splitext(file_part)[1].lower()
-        if ext == '.pdf':
-            response.headers['Content-Type'] = 'application/pdf'
-            response.headers['Content-Disposition'] = f"inline; filename=\"{file_part}\""
-        elif ext in ['.ppt', '.pptx']:
-            response.headers['Content-Type'] = 'application/vnd.ms-powerpoint'
-        elif ext in ['.doc', '.docx']:
-            response.headers['Content-Type'] = 'application/msword'
-
-        response.headers['Access-Control-Allow-Origin'] = '*'
-        return response
+        full_path, resolved_name = resolve_upload_path(uploads_dir, filename)
+        return build_document_response(full_path, download_name=resolved_name)
 
     # Create tables & migrate missing columns safely
     with app.app_context():
@@ -91,10 +94,57 @@ def create_app():
                 if 'profile_photo' not in cols:
                     db.session.execute(text("ALTER TABLE users ADD COLUMN profile_photo VARCHAR(255) NULL"))
                     db.session.commit()
+                if 'must_change_password' not in cols:
+                    db.session.execute(text("ALTER TABLE users ADD COLUMN must_change_password TINYINT(1) NOT NULL DEFAULT 0"))
+                    db.session.commit()
+                if 'invite_email_status' not in cols:
+                    db.session.execute(text("ALTER TABLE users ADD COLUMN invite_email_status VARCHAR(60) NULL"))
+                    db.session.commit()
             if 'review_statuses' in inspector.get_table_names():
                 cols = [c['name'] for c in inspector.get_columns('review_statuses')]
                 if 'phase_number' not in cols:
                     db.session.execute(text("ALTER TABLE review_statuses ADD COLUMN phase_number INT NOT NULL DEFAULT 1"))
+                    db.session.commit()
+            if 'notifications' in inspector.get_table_names():
+                notif_cols = [c['name'] for c in inspector.get_columns('notifications')]
+                migrated_notifs = False
+                if 'is_read' not in notif_cols:
+                    db.session.execute(text("ALTER TABLE notifications ADD COLUMN is_read TINYINT(1) NOT NULL DEFAULT 0"))
+                    db.session.execute(text("UPDATE notifications SET is_read = COALESCE(`read`, 0)"))
+                    migrated_notifs = True
+                if 'read_at' not in notif_cols:
+                    db.session.execute(text("ALTER TABLE notifications ADD COLUMN read_at DATETIME NULL"))
+                    db.session.execute(text("UPDATE notifications SET read_at = created_at WHERE COALESCE(`read`, 0) = 1 AND read_at IS NULL"))
+                    migrated_notifs = True
+                if 'notif_type' not in notif_cols:
+                    db.session.execute(text("ALTER TABLE notifications ADD COLUMN notif_type VARCHAR(50) NULL"))
+                    migrated_notifs = True
+                if 'sender_name' not in notif_cols:
+                    db.session.execute(text("ALTER TABLE notifications ADD COLUMN sender_name VARCHAR(120) NULL"))
+                    migrated_notifs = True
+                if migrated_notifs:
+                    db.session.commit()
+            if 'past_projects' in inspector.get_table_names():
+                pp_cols = inspector.get_columns('past_projects')
+                pp_col_names = {c['name'] for c in pp_cols}
+                title_col = next((c for c in pp_cols if c['name'] == 'project_title'), None)
+                migrated_pp = False
+                if title_col and not title_col.get('nullable', True):
+                    db.session.execute(text("ALTER TABLE past_projects MODIFY COLUMN project_title TEXT NULL"))
+                    migrated_pp = True
+                for col_name, col_ddl in [
+                    ('broad_area', 'VARCHAR(150) NULL'),
+                    ('department', 'VARCHAR(150) NULL'),
+                    ('academic_year', 'VARCHAR(50) NULL'),
+                    ('semester', 'VARCHAR(30) NULL'),
+                    ('students_json', 'TEXT NULL'),
+                    ('needs_manual_review', 'TINYINT(1) NOT NULL DEFAULT 0'),
+                    ('review_note', 'VARCHAR(255) NULL'),
+                ]:
+                    if col_name not in pp_col_names:
+                        db.session.execute(text(f"ALTER TABLE past_projects ADD COLUMN {col_name} {col_ddl}"))
+                        migrated_pp = True
+                if migrated_pp:
                     db.session.commit()
             if os.getenv('SEED_DEMO_DATA', 'false').lower() == 'true' or User.query.filter_by(role='ADMIN').count() == 0:
                 seed_default_hierarchy()
@@ -113,6 +163,14 @@ def create_app():
                 print(f"MySQL Database connection error: {e}")
                 print("Please check your DATABASE_URL credentials in backend/.env file.")
             print("=" * 70 + "\n")
+
+    @app.errorhandler(413)
+    def handle_request_entity_too_large(e):
+        max_mb = app.config.get('MAX_DOCUMENT_UPLOAD_MB', 20)
+        return jsonify({
+            'success': False,
+            'message': f"File size exceeds the maximum upload limit of {max_mb}MB."
+        }), 413
 
     return app
 

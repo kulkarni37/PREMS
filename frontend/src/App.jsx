@@ -14,6 +14,10 @@ import StudentDashboard from "./pages/student/StudentDashboard";
 import GuideDashboard from "./pages/guide/GuideDashboard";
 import CoordinatorDashboard from "./pages/coordinator/CoordinatorDashboard";
 import AdminDashboard from "./pages/admin/AdminDashboard";
+import DepartmentDetails from "./pages/admin/DepartmentDetails";
+import DomainDetails from "./pages/admin/DomainDetails";
+import HodDashboard from "./pages/hod/HodDashboard";
+import HodDomainDetails from "./pages/hod/HodDomainDetails";
 
 export default function App() {
   const [isInitializing, setIsInitializing] = useState(true);
@@ -49,8 +53,15 @@ export default function App() {
           <Route path="/coordinator/dashboard" element={<CoordinatorDashboard />} />
           <Route path="/coordinator" element={<CoordinatorDashboard />} />
 
+          {/* HOD Portal Routes */}
+          <Route path="/hod/dashboard" element={<HodDashboard />} />
+          <Route path="/hod/domains/:domainName" element={<HodDomainDetails />} />
+          <Route path="/hod" element={<HodDashboard />} />
+
           {/* Admin Portal Routes */}
           <Route path="/admin/dashboard" element={<AdminDashboard />} />
+          <Route path="/admin/departments/:departmentId" element={<DepartmentDetails />} />
+          <Route path="/admin/domains/:domainName" element={<DomainDetails />} />
           <Route path="/admin" element={<AdminDashboard />} />
         </Routes>
       </BrowserRouter>

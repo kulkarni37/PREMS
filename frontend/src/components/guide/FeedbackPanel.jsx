@@ -1,6 +1,6 @@
-import { PiChatCircleText, PiEyeBold } from 'react-icons/pi';
+import { PiChatCircleText } from 'react-icons/pi';
 
-export default function FeedbackPanel({ feedbackList = [], onSelectTeam }) {
+export default function FeedbackPanel({ feedbackList = [] }) {
   const list = Array.isArray(feedbackList) ? feedbackList : [];
 
   if (list.length === 0) {
@@ -43,13 +43,6 @@ export default function FeedbackPanel({ feedbackList = [], onSelectTeam }) {
               <span className={`sd-status-badge ${item.status === 'Changes Requested' ? 'sd-status-badge--pending' : 'sd-status-badge--reviewed'}`}>
                 {item.status}
               </span>
-              <button
-                className="gd-btn gd-btn-outline"
-                style={{ padding: '6px 12px', fontSize: '12px' }}
-                onClick={() => onSelectTeam({ team_id: item.teamId })}
-              >
-                <PiEyeBold /> View Project
-              </button>
             </div>
           </div>
         ))}

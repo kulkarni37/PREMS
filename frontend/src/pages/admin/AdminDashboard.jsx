@@ -6,21 +6,19 @@ import AdminSidebar from '../../components/admin/AdminSidebar';
 import AdminHeader from '../../components/admin/AdminHeader';
 import AdminStats from '../../components/admin/AdminStats';
 import DepartmentManagement from '../../components/admin/DepartmentManagement';
-import UserManagement from '../../components/admin/UserManagement';
+import StudentManagement from '../../components/admin/StudentManagement';
+import GuideFacultyManagement from '../../components/admin/GuideFacultyManagement';
 import FacultyImport from '../../components/admin/FacultyImport';
-import ProjectOverview from '../../components/admin/ProjectOverview';
-import GuideAllocationManagement from '../../components/admin/GuideAllocationManagement';
-import DomainManagement from '../../components/admin/DomainManagement';
 import PastProjectsTable from '../../components/admin/PastProjectsTable';
 import SystemAlerts from '../../components/admin/SystemAlerts';
 import Announcements from '../../components/admin/Announcements';
 import SystemHealth from '../../components/admin/SystemHealth';
 import ReportsAnalytics from '../../components/admin/ReportsAnalytics';
 import AdminSettingsModal from '../../components/admin/AdminSettingsModal';
-import CoordinatorTeamDetailModal from '../../components/coordinator/CoordinatorTeamDetailModal';
 
 import {
-  fetchAdminDashboard
+  fetchAdminDashboard,
+  fetchSystemHealth,
 } from '../../services/api';
 
 import '../../styles/admin-dashboard.css';
@@ -33,7 +31,8 @@ export default function AdminDashboard() {
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
-        if (parsed.role === 'ADMIN' || parsed.role === 'admin' || parsed.admin_id) {
+        const roleUpper = (parsed.role || '').toUpperCase();
+        if (roleUpper === 'ADMIN' || (Array.isArray(parsed.roles) && parsed.roles.includes('ADMIN')) || parsed.admin_id) {
           return parsed;
         }
       } catch (e) {}
@@ -41,39 +40,64 @@ export default function AdminDashboard() {
     return null;
   });
 
-  const [stats, setStats] = useState({
-    students: 0,
-    faculty: 0,
-    coordinators: 0,
-    teams: 0,
-    activeProjects: 0,
-    guidesAssigned: 0,
-    pendingAllocations: 0,
-    pendingEvaluations: 0,
-  });
+  const [stats, setStats] = useState(null);
 
-  const [teams, setTeams] = useState([]);
   const [departments, setDepartments] = useState([]);
   const [health, setHealth] = useState([]);
+  const [alerts, setAlerts] = useState([]);
   const [guides, setGuides] = useState([]);
+  const [dashboardLoading, setDashboardLoading] = useState(true);
+  const [dashboardError, setDashboardError] = useState('');
 
   const [activeTab, setActiveTab] = useState('overview');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [selectedTeam, setSelectedTeam] = useState(null);
 
   const loadAdminData = async () => {
-    const email = user?.email || user?.student_id;
-    const adminId = user?.admin_id || user?.student_id;
-    const dbData = await fetchAdminDashboard(email, adminId);
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    setDashboardLoading(true);
+    setDashboardError('');
+    try {
+      const email = user?.email || user?.student_id;
+      const adminId = user?.admin_id || user?.student_id;
+      const [dbData, healthCheck] = await Promise.all([
+        fetchAdminDashboard(email, adminId),
+        fetchSystemHealth(),
+      ]);
 
-    if (dbData && dbData.success) {
-      if (dbData.user) setUser((prev) => ({ ...prev, ...dbData.user }));
-      if (dbData.stats) setStats(dbData.stats);
-      if (dbData.teams) setTeams(dbData.teams);
-      if (dbData.departments) setDepartments(dbData.departments);
-      if (dbData.health) setHealth(dbData.health);
-      if (dbData.guides) setGuides(dbData.guides);
+      if (dbData && dbData.success) {
+        if (dbData.user) setUser((prev) => ({ ...prev, ...dbData.user }));
+        setStats(dbData.stats || null);
+        if (Array.isArray(dbData.departments)) setDepartments(dbData.departments);
+        if (Array.isArray(dbData.health)) {
+          setHealth(dbData.health);
+        } else if (healthCheck) {
+          setHealth([
+            { name: 'Backend Flask API', status: healthCheck.networkError ? 'Offline' : (healthCheck.api || 'Operational'), ping: healthCheck.networkError ? 'Unreachable' : 'Live', ok: !healthCheck.networkError },
+            { name: 'Database Engine (MySQL)', status: healthCheck.database || 'Disconnected', ping: healthCheck.ping_ms ? `${healthCheck.ping_ms}ms` : 'Unavailable', ok: Boolean(healthCheck.success) },
+          ]);
+        }
+        if (Array.isArray(dbData.alerts)) setAlerts(dbData.alerts);
+        if (Array.isArray(dbData.guides)) setGuides(dbData.guides);
+      } else {
+        setStats(null);
+        setDashboardError(dbData?.message || 'Unable to load Admin Dashboard metrics from MySQL.');
+      }
+    } catch (err) {
+      setStats(null);
+      const hc = await fetchSystemHealth();
+      if (hc) {
+        setHealth([
+          { name: 'Backend Flask API', status: hc.networkError ? 'Offline' : (hc.api || 'Operational'), ping: hc.networkError ? 'Unreachable' : 'Live', ok: !hc.networkError },
+          { name: 'Database Engine (MySQL)', status: hc.database || 'Disconnected', ping: hc.ping_ms ? `${hc.ping_ms}ms` : 'Unavailable', ok: Boolean(hc.success) },
+        ]);
+      }
+      setDashboardError(err?.message || 'Unable to load Admin Dashboard metrics from MySQL.');
+    } finally {
+      setDashboardLoading(false);
     }
   };
 
@@ -97,7 +121,7 @@ export default function AdminDashboard() {
         onLogout={handleLogout}
         isOpen={mobileSidebarOpen}
         onClose={() => setMobileSidebarOpen(false)}
-        unreadCount={0}
+        unreadCount={alerts.length}
       />
 
       <div className="ad-main">
@@ -105,7 +129,7 @@ export default function AdminDashboard() {
           user={user}
           onLogout={handleLogout}
           onToggleMobileSidebar={() => setMobileSidebarOpen(!mobileSidebarOpen)}
-          unreadCount={0}
+          unreadCount={alerts.length}
           onOpenNotifications={() => {
             setActiveTab('announcements');
             document.getElementById('announcements')?.scrollIntoView({ behavior: 'smooth' });
@@ -114,6 +138,15 @@ export default function AdminDashboard() {
         />
 
         <div className="ad-content">
+          {dashboardError && (
+            <div style={{ padding: '12px 16px', borderRadius: 'var(--radius-sm)', background: 'rgba(255, 98, 89, 0.1)', border: '1px solid #ff6259', color: '#ff6259', fontSize: '13.5px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+              <span>⚠️ {dashboardError}</span>
+              <button type="button" className="gd-btn gd-btn-outline" style={{ padding: '4px 12px', fontSize: '12px' }} onClick={loadAdminData}>
+                Retry
+              </button>
+            </div>
+          )}
+
           {/* Welcome Card Section */}
           <motion.div
             className="ad-welcome-card"
@@ -134,18 +167,31 @@ export default function AdminDashboard() {
               <span className="sd-welcome-card__status-pill">
                 Institution: {user?.institution_code || 'GNDEC'}
               </span>
-              <span className="ad-health-badge">
-                <span className="ad-health-dot" /> Operational
-              </span>
+              {(() => {
+                const dbHealth = health.find((h) => (h.name || '').includes('Database'));
+                const apiHealth = health.find((h) => (h.name || '').includes('Backend'));
+                const isDbDown = Boolean(dashboardError) || (dbHealth && dbHealth.ok === false) || (apiHealth && apiHealth.ok === false);
+                const label = dashboardLoading
+                  ? 'Checking Connection...'
+                  : isDbDown
+                  ? (dbHealth && !dbHealth.ok ? 'MySQL Disconnected' : 'API / DB Offline')
+                  : (dbHealth?.ok ? 'MySQL Connected' : 'Operational');
+                return (
+                  <span className="ad-health-badge">
+                    <span className="ad-health-dot" style={{ background: dashboardLoading ? 'var(--accent-amber)' : isDbDown ? '#ff6259' : '#2dd478' }} />{' '}
+                    {label}
+                  </span>
+                );
+              })()}
             </div>
           </motion.div>
 
           {/* 8 System Statistics Cards */}
-          <AdminStats stats={stats} />
+          <AdminStats stats={stats} loading={dashboardLoading} error={dashboardError} onRetry={loadAdminData} />
 
           {/* System Architecture Health */}
           <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, delay: 0.15 }}>
-            <SystemHealth health={health} />
+            <SystemHealth health={health} loading={dashboardLoading} error={dashboardError} />
           </motion.div>
 
           {/* Department Management Section */}
@@ -153,29 +199,19 @@ export default function AdminDashboard() {
             <DepartmentManagement user={user} departments={departments} onDepartmentAdded={loadAdminData} />
           </motion.div>
 
-          {/* User Account Management */}
+          {/* Student Account Management */}
           <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, delay: 0.2 }}>
-            <UserManagement adminUser={user} />
+            <StudentManagement portalRole="ADMIN" onAccountUpdated={loadAdminData} />
+          </motion.div>
+
+          {/* Project Guide Account Management */}
+          <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, delay: 0.22 }}>
+            <GuideFacultyManagement portalRole="ADMIN" onAccountUpdated={loadAdminData} />
           </motion.div>
 
           {/* Faculty Account Batch Import */}
           <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, delay: 0.25 }}>
             <FacultyImport />
-          </motion.div>
-
-          {/* System-Wide Project Overview */}
-          <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, delay: 0.35 }}>
-            <ProjectOverview teams={teams} onSelectTeam={(t) => setSelectedTeam(t)} />
-          </motion.div>
-
-          {/* Guide Allocation Control Rules */}
-          <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, delay: 0.4 }}>
-            <GuideAllocationManagement adminUser={user} />
-          </motion.div>
-
-          {/* Academic Project Domains */}
-          <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, delay: 0.45 }}>
-            <DomainManagement adminUser={user} />
           </motion.div>
 
           {/* 5-Year Past Project Repository */}
@@ -186,7 +222,7 @@ export default function AdminDashboard() {
           {/* 2-Column Grid: Alerts & Announcements */}
           <div className="sd-grid-2">
             <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, delay: 0.5 }}>
-              <SystemAlerts />
+              <SystemAlerts alerts={alerts} loading={dashboardLoading} error={dashboardError} />
             </motion.div>
 
             <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, delay: 0.55 }}>
@@ -202,7 +238,6 @@ export default function AdminDashboard() {
       </div>
 
       <AdminSettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
-      <CoordinatorTeamDetailModal isOpen={Boolean(selectedTeam)} onClose={() => setSelectedTeam(null)} team={selectedTeam} />
     </div>
   );
 }

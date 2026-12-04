@@ -1,121 +1,52 @@
-import { useState } from 'react';
-import { PiBell, PiCheckCircle, PiWarningCircle, PiListChecks, PiClockCounterClockwise, PiEnvelopeOpen } from 'react-icons/pi';
+import { PiClockCounterClockwise } from 'react-icons/pi';
+import PersistentNotificationsPanel from '../common/PersistentNotificationsPanel';
+
+function formatRelativeTimestamp(isoStr) {
+  if (!isoStr) return '';
+  const normalized = isoStr.endsWith('Z') || isoStr.includes('+') ? isoStr : `${isoStr}Z`;
+  const dateObj = new Date(normalized);
+  if (Number.isNaN(dateObj.getTime())) return isoStr;
+
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const targetStart = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate());
+  const diffDays = Math.round((todayStart - targetStart) / (1000 * 60 * 60 * 24));
+
+  const timePart = dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const datePart = dateObj.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+
+  if (diffDays === 0) return `Today • ${datePart}, ${timePart}`;
+  if (diffDays === 1) return `Yesterday • ${datePart}, ${timePart}`;
+  if (diffDays > 1 && diffDays < 7) return `${diffDays} days ago • ${datePart}, ${timePart}`;
+  return `${datePart}, ${timePart}`;
+}
 
 export default function NotificationsCard({
   notifications: initialNotifications,
+  activities: initialActivities = [],
   onNotificationRead,
   onMarkAllRead,
 }) {
-  const DEFAULT_NOTIFICATIONS = [
-    {
-      id: 1,
-      type: 'success',
-      text: 'Guide assigned successfully: Dr. Faculty Guide assigned to your project team.',
-      time: '2 hours ago',
-      read: false
-    },
-    {
-      id: 2,
-      type: 'warning',
-      text: 'Review 1 Project Report & PPT submission open (Due soon).',
-      time: '1 day ago',
-      read: false
-    }
-  ];
-
-  const [list, setList] = useState(
-    initialNotifications && initialNotifications.length > 0
-      ? initialNotifications
-      : DEFAULT_NOTIFICATIONS
-  );
-
-  const activities = [
-    { text: 'Project domain selected (Artificial Intelligence & Machine Learning)', time: 'Today' },
-    { text: 'Guide allocated (Dr. Faculty Name)', time: 'Yesterday' },
-    { text: 'Team registered (4 / 4 Members)', time: '2 days ago' },
-    { text: 'Student account registered (PRMES-STU-2026-0001)', time: '5 days ago' }
-  ];
-
-  const handleToggleRead = (id) => {
-    const updated = list.map((n) => (n.id === id ? { ...n, read: true } : n));
-    setList(updated);
-    if (onNotificationRead) {
-      onNotificationRead(id, updated);
-    }
-  };
-
-  const handleMarkAll = () => {
-    const updated = list.map((n) => ({ ...n, read: true }));
-    setList(updated);
-    if (onMarkAllRead) {
-      onMarkAllRead(updated);
-    }
-  };
-
-  const unreadCount = list.filter((n) => !n.read).length;
+  const list = Array.isArray(initialNotifications) ? initialNotifications : [];
+  const activities = Array.isArray(initialActivities) ? initialActivities : [];
 
   return (
     <div className="sd-grid-2" id="notifications">
-      {/* Notifications Panel */}
-      <div className="sd-card">
-        <div className="sd-card__head">
-          <h2 className="sd-card__title">
-            <PiBell className="sd-card__title-icon" /> Notifications
-          </h2>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span className={`sd-doc-status-pill ${unreadCount > 0 ? 'sd-urgency-pill--approaching' : 'sd-doc-status-pill--approved'}`}>
-              {unreadCount > 0 ? `${unreadCount} Unread` : 'All Read ✓'}
-            </span>
-            {unreadCount > 0 && (
-              <button
-                className="sd-btn sd-btn-outline"
-                style={{ padding: '4px 10px', fontSize: '11.5px' }}
-                onClick={handleMarkAll}
-              >
-                <PiListChecks /> Mark all as read
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          {list.map((n) => (
-            <div
-              key={n.id}
-              onClick={() => handleToggleRead(n.id)}
-              style={{
-                padding: '12px 14px',
-                borderRadius: 'var(--radius-sm)',
-                background: n.read ? 'var(--bg-surface)' : 'var(--accent-cyan-soft)',
-                border: n.read ? '1px solid var(--border-hairline)' : '1px solid var(--accent-cyan)',
-                display: 'flex',
-                alignItems: 'flex-start',
-                gap: '12px',
-                cursor: 'pointer',
-                transition: 'all 0.2s ease-out'
-              }}
-              title={n.read ? 'Notification Read' : 'Click to mark as read'}
-            >
-              {n.read ? (
-                <PiEnvelopeOpen style={{ color: 'var(--text-muted)', fontSize: '20px', flexShrink: 0, marginTop: 2 }} />
-              ) : n.type === 'success' ? (
-                <PiCheckCircle style={{ color: 'var(--accent-cyan)', fontSize: '20px', flexShrink: 0, marginTop: 2 }} />
-              ) : (
-                <PiWarningCircle style={{ color: 'var(--accent-amber)', fontSize: '20px', flexShrink: 0, marginTop: 2 }} />
-              )}
-              <div style={{ flex: 1 }}>
-                <div style={{ fontSize: '13.5px', color: n.read ? 'var(--text-secondary)' : 'var(--text-primary)', fontWeight: n.read ? 400 : 600 }}>
-                  {n.text || n.message || n.title}
-                </div>
-                <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px', display: 'flex', justifyContent: 'space-between' }}>
-                  <span>{n.time || 'Recent'}</span>
-                  {!n.read && <span style={{ color: 'var(--accent-cyan)', fontWeight: 700 }}>● Unread</span>}
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+      {/* Notifications Panel & Persistent Notification History */}
+      <PersistentNotificationsPanel
+        notifications={list}
+        onMarkRead={(id) => onNotificationRead && onNotificationRead(id)}
+        onMarkAllRead={() => onMarkAllRead && onMarkAllRead()}
+        title="Notifications"
+        historyTitle="Notification History"
+        emptyUnreadText="No unread notifications. Real-time alerts for team, guide, and review updates will appear here."
+        emptyHistoryText="Opened notifications will be archived here with their read timestamp."
+        cardClassName="sd-card"
+        headClassName="sd-card__head"
+        titleClassName="sd-card__title"
+        iconClassName="sd-card__title-icon"
+        btnOutlineClassName="sd-btn sd-btn-outline"
+      />
 
       {/* Recent Activity Timeline */}
       <div className="sd-card">
@@ -125,31 +56,41 @@ export default function NotificationsCard({
           </h2>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', position: 'relative', paddingLeft: '8px' }}>
-          {activities.map((act, idx) => (
-            <div key={idx} style={{ display: 'flex', alignItems: 'flex-start', gap: '14px', position: 'relative' }}>
-              <div
-                style={{
-                  width: 10,
-                  height: 10,
-                  borderRadius: '50%',
-                  background: idx === 0 ? 'var(--accent-cyan)' : 'var(--border-hairline-strong)',
-                  boxShadow: idx === 0 ? '0 0 10px var(--accent-cyan)' : 'none',
-                  marginTop: 5,
-                  flexShrink: 0
-                }}
-              />
-              <div>
-                <div style={{ fontSize: '13.5px', color: 'var(--text-primary)', fontWeight: 500 }}>
-                  {act.text}
-                </div>
-                <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                  {act.time}
+        {activities.length === 0 ? (
+          <div className="sd-empty-state" style={{ padding: '24px 12px' }}>
+            <div className="sd-empty-state__icon"><PiClockCounterClockwise /></div>
+            <h3 className="sd-empty-state__title" style={{ fontSize: '15.5px' }}>No activity recorded yet.</h3>
+            <p className="sd-empty-state__sub" style={{ fontSize: '13px', margin: 0 }}>
+              Account, team, domain, guide allocation, document, diary, and review actions will appear here.
+            </p>
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', position: 'relative', paddingLeft: '8px' }}>
+            {activities.map((act, idx) => (
+              <div key={act.id || idx} style={{ display: 'flex', alignItems: 'flex-start', gap: '14px', position: 'relative' }}>
+                <div
+                  style={{
+                    width: 10,
+                    height: 10,
+                    borderRadius: '50%',
+                    background: idx === 0 ? 'var(--accent-cyan)' : 'var(--border-hairline-strong)',
+                    boxShadow: idx === 0 ? '0 0 10px var(--accent-cyan)' : 'none',
+                    marginTop: 5,
+                    flexShrink: 0
+                  }}
+                />
+                <div>
+                  <div style={{ fontSize: '13.5px', color: 'var(--text-primary)', fontWeight: 500 }}>
+                    {act.text || act.description}
+                  </div>
+                  <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                    {formatRelativeTimestamp(act.created_at) || act.time}
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

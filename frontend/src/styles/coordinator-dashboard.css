@@ -437,7 +437,7 @@
 /* ---------------- BATCH PROGRESS STAGES VISUALIZATION ---------------- */
 .cd-batch-stages {
   display: grid;
-  grid-template-columns: repeat(9, 1fr);
+  grid-template-columns: repeat(8, 1fr);
   gap: 12px;
 }
 
@@ -525,49 +525,13 @@
   background: var(--bg-canvas-alt);
 }
 
-/* ---------------- DOMAIN DISTRIBUTION GRID ---------------- */
-.cd-domain-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 14px;
-}
-
-.cd-domain-box {
-  padding: 16px 18px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-surface);
-  border: 1px solid var(--border-hairline);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.cd-domain-name {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.cd-domain-count {
-  font-family: var(--font-mono);
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--accent-cyan);
-  background: var(--accent-cyan-soft);
-  padding: 4px 10px;
-  border-radius: 999px;
-}
-
 /* ---------------- RESPONSIVE BREAKPOINTS ---------------- */
 @media (max-width: 1400px) {
   .cd-stats-grid {
     grid-template-columns: repeat(3, 1fr);
   }
   .cd-batch-stages {
-    grid-template-columns: repeat(5, 1fr);
-  }
-  .cd-domain-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(4, 1fr);
   }
 }
 
@@ -612,7 +576,100 @@
   .cd-batch-stages {
     grid-template-columns: repeat(2, 1fr);
   }
-  .cd-domain-grid {
+}
+
+/* ---------------- SCHEDULE REVIEW MODAL (PORTAL / FLEX HEADER / SCROLLABLE BODY / FIXED FOOTER) ---------------- */
+.cd-schedule-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9990;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(6, 10, 18, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  overflow: hidden;
+}
+
+.cd-schedule-backdrop .cd-schedule-modal {
+  position: relative;
+  z-index: 9995;
+  max-width: 680px;
+  width: 100%;
+  max-height: 90vh;
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.cd-schedule-modal__header {
+  flex-shrink: 0;
+  padding: 24px 32px 16px;
+  border-bottom: 1px solid var(--border-hairline);
+  position: relative;
+}
+
+.cd-schedule-modal__form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.cd-schedule-modal__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 18px 32px 28px;
+}
+
+.cd-schedule-modal__footer {
+  flex-shrink: 0;
+  padding: 14px 32px 20px;
+  border-top: 1px solid var(--border-hairline);
+  background: var(--bg-surface-raised);
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cd-schedule-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.cd-schedule-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+@media (max-width: 600px) {
+  .cd-schedule-backdrop {
+    padding: 12px;
+  }
+  .cd-schedule-backdrop .cd-schedule-modal {
+    max-height: 90vh;
+  }
+  .cd-schedule-modal__header {
+    padding: 16px 18px 12px;
+  }
+  .cd-schedule-modal__body {
+    padding: 14px 18px 28px;
+  }
+  .cd-schedule-modal__footer {
+    padding: 12px 18px 16px;
+  }
+  .cd-schedule-grid-2,
+  .cd-schedule-grid-3 {
     grid-template-columns: 1fr;
   }
 }

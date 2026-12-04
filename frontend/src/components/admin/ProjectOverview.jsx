@@ -1,15 +1,20 @@
 import { useState } from 'react';
 import { PiKanban, PiMagnifyingGlass, PiEyeBold } from 'react-icons/pi';
 
-export default function ProjectOverview({ teams: realTeams, onSelectTeam }) {
+export default function ProjectOverview({ teams: realTeams, onSelectTeam, departmentName = null }) {
   const [searchTerm, setSearchTerm] = useState('');
 
   const list = Array.isArray(realTeams) ? realTeams : [];
 
   const totalCount = list.length;
-  const activeCount = list.filter((t) => t.status === 'Active' || !t.status).length;
   const completedCount = list.filter((t) => t.current_stage === 'Completed' || t.status === 'Completed').length;
-  const pendingGuideCount = list.filter((t) => !t.guide_id && t.domain).length;
+  const activeCount = list.filter(
+    (t) => t.current_stage !== 'Completed' && t.status !== 'Completed' && t.status !== 'Inactive'
+  ).length;
+  const regPendingCount = list.filter(
+    (t) => !t.domain || t.domain === 'Unassigned Domain' || t.current_stage === 'Team Registration' || t.stage === 'Team Registration'
+  ).length;
+  const pendingGuideCount = list.filter((t) => !t.guide_id && t.domain && t.domain !== 'Unassigned Domain').length;
   const atRiskCount = list.filter((t) => t.status === 'Needs Attention' || t.status === 'At Risk').length;
 
   const filtered = list.filter((t) =>
@@ -22,10 +27,11 @@ export default function ProjectOverview({ teams: realTeams, onSelectTeam }) {
     <div className="ad-card" id="projects">
       <div className="ad-card__head">
         <h2 className="ad-card__title">
-          <PiKanban className="ad-card__title-icon" /> System-Wide Project Management Master Control
+          <PiKanban className="ad-card__title-icon" />{' '}
+          {departmentName ? `Department Project Management — ${departmentName}` : 'System-Wide Project Management Master Control'}
         </h2>
         <span className="sd-welcome-card__status-pill">
-          {totalCount} Total Projects Across Department
+          {totalCount} {departmentName ? `Projects in ${departmentName}` : 'Total Projects Across Department'}
         </span>
       </div>
 
@@ -45,7 +51,7 @@ export default function ProjectOverview({ teams: realTeams, onSelectTeam }) {
         </div>
         <div style={{ padding: '10px', borderRadius: '4px', background: 'var(--bg-surface)', border: '1px solid var(--border-hairline)', textAlign: 'center' }}>
           <div style={{ fontSize: '10px', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', textTransform: 'uppercase' }}>Reg. Pending</div>
-          <div style={{ fontSize: '16px', fontWeight: 700 }}>0</div>
+          <div style={{ fontSize: '16px', fontWeight: 700 }}>{regPendingCount}</div>
         </div>
         <div style={{ padding: '10px', borderRadius: '4px', background: 'var(--bg-surface)', border: '1px solid var(--accent-amber)', textAlign: 'center' }}>
           <div style={{ fontSize: '10px', color: 'var(--accent-amber)', fontFamily: 'var(--font-mono)', textTransform: 'uppercase' }}>Pending Guide</div>

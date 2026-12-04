@@ -1,46 +1,101 @@
-import { PiCalendar, PiClock, PiWarningCircle, PiCheckCircle } from 'react-icons/pi';
+import { useState } from 'react';
+import AcademicCalendarTimeline from '../common/AcademicCalendarTimeline';
+import CalendarEventModal from './CalendarEventModal';
+import ScheduleReviewModal from './ScheduleReviewModal';
+import {
+  deleteCoordinatorCalendarEvent,
+  deleteCoordinatorReview,
+} from '../../services/api';
 
-export default function ReviewCalendarCard({ events = [] }) {
-  const list = Array.isArray(events) ? events : [];
+export default function ReviewCalendarCard({ events = [], onRefresh }) {
+  const [eventModalOpen, setEventModalOpen] = useState(false);
+  const [eventToEdit, setEventToEdit] = useState(null);
+
+  // When editing an event that originates from ReviewSchedule, reuse ScheduleReviewModal directly
+  const [reviewModalOpen, setReviewModalOpen] = useState(false);
+  const [scheduleToEdit, setScheduleToEdit] = useState(null);
+
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [feedback, setFeedback] = useState(null);
+
+  const handleAddEvent = () => {
+    setEventToEdit(null);
+    setEventModalOpen(true);
+  };
+
+  const handleEditEvent = (evt) => {
+    setFeedback(null);
+    if (evt.source === 'review_schedule' && evt.schedule_data) {
+      setScheduleToEdit(evt.schedule_data);
+      setReviewModalOpen(true);
+    } else {
+      setEventToEdit(evt);
+      setEventModalOpen(true);
+    }
+  };
+
+  const handleDeleteEvent = async (evt) => {
+    setDeleting(true);
+    setFeedback(null);
+    try {
+      const res =
+        evt.source === 'review_schedule'
+          ? await deleteCoordinatorReview(evt.schedule_id)
+          : await deleteCoordinatorCalendarEvent(evt.event_id);
+
+      if (res && res.success) {
+        setFeedback({ type: 'success', text: res.message || 'Calendar event deleted.' });
+        setConfirmDeleteId(null);
+        if (onRefresh) onRefresh();
+        setTimeout(() => setFeedback(null), 3000);
+      } else {
+        setFeedback({ type: 'error', text: res?.message || 'Failed to delete calendar event.' });
+      }
+    } catch (err) {
+      setFeedback({ type: 'error', text: err?.message || 'Error deleting calendar event.' });
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   return (
-    <div className="cd-card">
-      <div className="cd-card__head">
-        <h2 className="cd-card__title">
-          <PiCalendar className="cd-card__title-icon" /> Academic Calendar &amp; Timeline
-        </h2>
-      </div>
+    <>
+      <AcademicCalendarTimeline
+        events={events}
+        canManage={true}
+        onAddEvent={handleAddEvent}
+        onEditEvent={handleEditEvent}
+        onDeleteEvent={handleDeleteEvent}
+        confirmDeleteId={confirmDeleteId}
+        setConfirmDeleteId={setConfirmDeleteId}
+        deleting={deleting}
+        feedback={feedback}
+        cardClassName="cd-card"
+        headClassName="cd-card__head"
+        titleClassName="cd-card__title"
+        iconClassName="cd-card__title-icon"
+      />
 
-      {list.length === 0 ? (
-        <div className="gd-empty-state">
-          <div className="gd-empty-state__icon"><PiCalendar /></div>
-          <h3 style={{ fontFamily: 'var(--font-display)', fontSize: '17px', fontWeight: 600, margin: 0 }}>
-            No calendar events or deadlines scheduled.
-          </h3>
-          <p style={{ fontSize: '13.5px', color: 'var(--text-secondary)', margin: '4px 0 0 0' }}>
-            Department academic schedule and submission deadlines will appear here once announced.
-          </p>
-        </div>
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          {list.map((evt) => (
-            <div key={evt.id} className="sd-deadline-item">
-              <div>
-                <div style={{ fontWeight: 600, fontSize: '14px', color: 'var(--text-primary)' }}>
-                  {evt.title}
-                </div>
-                <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <PiClock /> {evt.date} • <strong style={{ color: 'var(--accent-cyan)' }}>{evt.type}</strong>
-                </div>
-              </div>
+      {/* Custom Academic Calendar Event Modal (Add / Edit) */}
+      <CalendarEventModal
+        isOpen={eventModalOpen}
+        onClose={() => setEventModalOpen(false)}
+        initialData={eventToEdit}
+        onSaveSuccess={() => {
+          if (onRefresh) onRefresh();
+        }}
+      />
 
-              <span className={`sd-urgency-pill ${evt.status === 'Approaching' ? 'sd-urgency-pill--approaching' : 'sd-urgency-pill--normal'}`}>
-                {evt.status}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+      {/* Connected Review Schedule Modal when editing a review event from Calendar */}
+      <ScheduleReviewModal
+        isOpen={reviewModalOpen}
+        onClose={() => setReviewModalOpen(false)}
+        initialData={scheduleToEdit}
+        onSaveSuccess={() => {
+          if (onRefresh) onRefresh();
+        }}
+      />
+    </>
   );
 }

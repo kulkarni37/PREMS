@@ -13,7 +13,6 @@ import ReviewCalendarCard from '../../components/coordinator/ReviewCalendarCard'
 import DocumentOverview from '../../components/coordinator/DocumentOverview';
 import EvaluationStatusCard from '../../components/coordinator/EvaluationStatusCard';
 import AtRiskProjectsCard from '../../components/coordinator/AtRiskProjectsCard';
-import DomainDistributionCard from '../../components/coordinator/DomainDistributionCard';
 import CoordinatorNotifications from '../../components/coordinator/CoordinatorNotifications';
 import RecentActivityTimeline from '../../components/coordinator/RecentActivityTimeline';
 import ReportsCard from '../../components/coordinator/ReportsCard';
@@ -25,6 +24,8 @@ import {
   fetchCoordinatorGuides,
   fetchCoordinatorDocuments,
   fetchCoordinatorEvaluations,
+  markNotificationRead,
+  markAllNotificationsRead,
 } from '../../services/api';
 
 import '../../styles/coordinator-dashboard.css';
@@ -69,7 +70,6 @@ export default function CoordinatorDashboard() {
   const [documentMetrics, setDocumentMetrics] = useState(null);
   const [stageEvaluations, setStageEvaluations] = useState([]);
   const [totalMarksEntered, setTotalMarksEntered] = useState(0);
-  const [domainDistribution, setDomainDistribution] = useState([]);
   const [atRiskProjects, setAtRiskProjects] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -106,7 +106,6 @@ export default function CoordinatorDashboard() {
         setDocumentMetrics(dbData.documentMetrics || null);
         setStageEvaluations(dbData.stageEvaluations || []);
         setTotalMarksEntered(dbData.totalMarksEntered || 0);
-        setDomainDistribution(dbData.domainDistribution || []);
         setAtRiskProjects(dbData.atRiskProjects || []);
         setNotifications(dbData.notifications || []);
         setUnreadCount(dbData.unreadNotificationsCount ?? 0);
@@ -131,6 +130,32 @@ export default function CoordinatorDashboard() {
   const handleLogout = () => {
     localStorage.removeItem('prmes_user');
     navigate('/login');
+  };
+
+  const handleMarkNotificationRead = async (notifId) => {
+    const res = await markNotificationRead(notifId, user?.email);
+    if (res && res.success) {
+      if (Array.isArray(res.unread_notifications) && Array.isArray(res.notification_history)) {
+        setNotifications([...res.unread_notifications, ...res.notification_history]);
+      } else {
+        await loadCoordinatorData();
+      }
+      if (typeof res.unread_count === 'number') {
+        setUnreadCount(res.unread_count);
+      }
+    }
+  };
+
+  const handleMarkAllNotificationsRead = async () => {
+    const res = await markAllNotificationsRead(user?.email);
+    if (res && res.success) {
+      if (Array.isArray(res.unread_notifications) && Array.isArray(res.notification_history)) {
+        setNotifications([...res.unread_notifications, ...res.notification_history]);
+      } else {
+        await loadCoordinatorData();
+      }
+      setUnreadCount(0);
+    }
   };
 
   // Loading Screen
@@ -282,7 +307,7 @@ export default function CoordinatorDashboard() {
                 Academic Year: {user?.academic_year || '2026–27'}
               </span>
               <span className="sd-welcome-card__status-pill">
-                Dept: {user?.department || 'Computer Science & Engineering'}
+                Dept: {user?.department || 'Department'}
               </span>
             </div>
           </motion.div>
@@ -325,6 +350,7 @@ export default function CoordinatorDashboard() {
               guides={guides}
               metrics={guideMetrics}
               onReviewAllocation={(g) => alert(`Reviewing allocation capacity for ${g.name}`)}
+              onRetrySuccess={loadCoordinatorData}
             />
           </motion.div>
 
@@ -337,7 +363,7 @@ export default function CoordinatorDashboard() {
             >
               <ReviewScheduleCard
                 reviews={reviews}
-                onScheduleReview={() => alert('Schedule Review modal endpoint ready.')}
+                onRefresh={loadCoordinatorData}
               />
             </motion.div>
 
@@ -346,7 +372,10 @@ export default function CoordinatorDashboard() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.5, delay: 0.35, ease: [0.16, 1, 0.3, 1] }}
             >
-              <ReviewCalendarCard events={calendarEvents} />
+              <ReviewCalendarCard
+                events={calendarEvents}
+                onRefresh={loadCoordinatorData}
+              />
             </motion.div>
           </div>
 
@@ -361,6 +390,7 @@ export default function CoordinatorDashboard() {
                 documents={documents}
                 metrics={documentMetrics}
                 onSelectTeam={(t) => setSelectedTeam(t)}
+                onRefresh={loadCoordinatorData}
               />
             </motion.div>
 
@@ -377,27 +407,17 @@ export default function CoordinatorDashboard() {
             </motion.div>
           </div>
 
-          {/* At-Risk Projects & Domain Distribution (Sections 11 & 12) */}
-          <div className="sd-grid-2">
-            <motion.div
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: 0.5, ease: [0.16, 1, 0.3, 1] }}
-            >
-              <AtRiskProjectsCard
-                atRiskTeams={atRiskProjects}
-                onSelectTeam={(t) => setSelectedTeam(t)}
-              />
-            </motion.div>
-
-            <motion.div
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: 0.55, ease: [0.16, 1, 0.3, 1] }}
-            >
-              <DomainDistributionCard domains={domainDistribution} />
-            </motion.div>
-          </div>
+          {/* Projects Requiring Attention (At-Risk Projects) */}
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: 0.5, ease: [0.16, 1, 0.3, 1] }}
+          >
+            <AtRiskProjectsCard
+              atRiskTeams={atRiskProjects}
+              onSelectTeam={(t) => setSelectedTeam(t)}
+            />
+          </motion.div>
 
           {/* Reports & Analytics (Section 16) */}
           <motion.div
@@ -417,7 +437,8 @@ export default function CoordinatorDashboard() {
             >
               <CoordinatorNotifications
                 notifications={notifications}
-                onMarkAllRead={() => setUnreadCount(0)}
+                onMarkRead={handleMarkNotificationRead}
+                onMarkAllRead={handleMarkAllNotificationsRead}
               />
             </motion.div>
 

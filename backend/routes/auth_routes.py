@@ -209,11 +209,17 @@ def register():
     semester = data.get('semester', '7th Semester')
     section = data.get('section', 'A')
 
-    # Security check: ADMIN accounts can NEVER be created via public registration
+    # Security check: ADMIN and HOD accounts can NEVER be created via public registration
     if role == 'ADMIN':
         return jsonify({
             'success': False,
             'message': 'Security Notice: Administrator accounts cannot be created via public registration. Contact System Administrator.'
+        }), 403
+
+    if role == 'HOD':
+        return jsonify({
+            'success': False,
+            'message': 'Security Notice: HOD accounts cannot be created via public registration. Contact Institutional Administrator.'
         }), 403
 
     # Allowed public self-registration roles
@@ -373,7 +379,24 @@ def register():
         spec3 = GuideSpecialization(guide_id=user.id, domain_name=pref3, preference_order=3)
         db.session.add_all([spec1, spec2, spec3])
 
+    if role in ['STUDENT', 'TEAM_LEADER']:
+        from models.activity_log import log_activity
+        log_activity(
+            'ACCOUNT_REGISTERED',
+            f"Student account registered ({student_id_to_store})",
+            user_id=user.id,
+            actor_id=user.id,
+            reference_key=f"user_reg:{user.id}",
+        )
+
     db.session.commit()
+
+    if role == 'GUIDE':
+        from services.guide_allocation_service import retry_pending_allocations
+        try:
+            retry_pending_allocations()
+        except Exception as e:
+            print("Auto-retry pending allocations error on guide registration:", e)
 
     user_dict = user.to_dict()
 
@@ -398,18 +421,29 @@ def register():
 def login():
     """
     POST /api/auth/login
-    Common login endpoint for ALL user roles (TEAM_LEADER, STUDENT, GUIDE, COORDINATOR, ADMIN).
+    Common login endpoint for ALL user roles (TEAM_LEADER, STUDENT, GUIDE, COORDINATOR, HOD, ADMIN).
     """
     data = request.get_json() or {}
-    email = data.get('email', '').strip().lower()
-    password = data.get('password', '')
+    email = str(data.get('email') or '').strip().lower()
+    password = str(data.get('password') or '')
 
-    if not email or not password:
+    if not email or not password.strip(' \t\r\n\u00a0'):
         return jsonify({'success': False, 'message': 'Email/ID and Password are required.'}), 400
 
     user = User.query.filter((User.email == email) | (User.student_id == email.upper())).first()
-    if not user or not user.check_password(password):
+    pw_trimmed = password.strip(' \t\r\n\u00a0')
+    password_valid = bool(user) and (
+        user.check_password(password)
+        or (pw_trimmed != password and user.check_password(pw_trimmed))
+    )
+    if not password_valid:
         return jsonify({'success': False, 'message': 'Invalid email/ID or password.'}), 401
+
+    if (user.status or 'Active').strip().lower() != 'active':
+        return jsonify({
+            'success': False,
+            'message': f"Your account is currently {user.status or 'Inactive'}. Please contact your Administrator or HOD."
+        }), 403
 
     return jsonify({
         'success': True,
@@ -420,15 +454,15 @@ def login():
 @auth_bp.route('/auth/forgot-password', methods=['POST'])
 def forgot_password():
     data = request.get_json() or {}
-    email = data.get('email', '').strip().lower()
-    student_id = data.get('student_id', '').strip()
+    email = str(data.get('email') or '').strip().lower()
+    student_id = str(data.get('student_id') or '').strip().upper()
 
     if not email or not student_id:
-        return jsonify({'success': False, 'message': 'Both Email Address and Student ID are required.'}), 400
+        return jsonify({'success': False, 'message': 'Both Email Address and Account ID are required.'}), 400
 
     user = User.query.filter_by(student_id=student_id).first()
     if not user:
-        return jsonify({'success': False, 'message': 'Student ID not found in PRMES system.'}), 404
+        return jsonify({'success': False, 'message': 'Account ID not found in PRMES system.'}), 404
 
     if user.email.lower() != email:
         return jsonify({'success': False, 'message': 'The provided email address does not match.'}), 400
@@ -669,10 +703,49 @@ def update_user_profile():
             user.profile_photo = f"/uploads/avatars/{filename}"
         except Exception as e:
             print("Failed to save base64 profile photo:", e)
-    elif photo_data and isinstance(photo_data, str) and photo_data.startswith('/uploads/'):
-        user.profile_photo = photo_data
+    # 5. Guide Specialization Preferences Update
+    prefs_updated = False
+    if user.has_role('GUIDE'):
+        pref1 = (data.get('preference_1') or data.get('preference1') or '').strip()
+        pref2 = (data.get('preference_2') or data.get('preference2') or '').strip()
+        pref3 = (data.get('preference_3') or data.get('preference3') or '').strip()
+
+        if not pref1 or not pref2 or not pref3:
+            prefs_arr = data.get('specialization_preferences') or data.get('specializationPreferences') or []
+            if isinstance(prefs_arr, list) and len(prefs_arr) >= 3:
+                pref1 = str(prefs_arr[0]).strip()
+                pref2 = str(prefs_arr[1]).strip()
+                pref3 = str(prefs_arr[2]).strip()
+
+        if pref1 and pref2 and pref3:
+            if len({pref1, pref2, pref3}) < 3:
+                return jsonify({
+                    'success': False,
+                    'message': 'Please select three different specialization preferences.'
+                }), 400
+
+            for p in [pref1, pref2, pref3]:
+                if p not in AVAILABLE_DOMAINS:
+                    return jsonify({
+                        'success': False,
+                        'message': f'Invalid specialization preference selected: {p}.'
+                    }), 400
+
+            GuideSpecialization.query.filter_by(guide_id=user.id).delete()
+            db.session.add(GuideSpecialization(guide_id=user.id, domain_name=pref1, preference_order=1))
+            db.session.add(GuideSpecialization(guide_id=user.id, domain_name=pref2, preference_order=2))
+            db.session.add(GuideSpecialization(guide_id=user.id, domain_name=pref3, preference_order=3))
+            user.specialization = pref1
+            prefs_updated = True
 
     db.session.commit()
+
+    if prefs_updated:
+        from services.guide_allocation_service import retry_pending_allocations
+        try:
+            retry_pending_allocations()
+        except Exception as e:
+            print("Auto-retry pending allocations on guide profile preferences update error:", e)
 
     return jsonify({
         'success': True,

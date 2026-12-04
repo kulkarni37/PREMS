@@ -1,15 +1,13 @@
 import { useState } from 'react';
-import { PiFileText, PiDownloadSimple, PiEyeBold, PiUploadSimple, PiFileCsv, PiCheckCircle, PiWarningCircle, PiX } from 'react-icons/pi';
+import { PiFileText, PiDownloadSimple, PiUploadSimple, PiFileCsv, PiCheckCircle, PiWarningCircle, PiX } from 'react-icons/pi';
 import {
-  getComprehensiveReportUrl,
-  getExportMarksCsvUrl,
+  downloadCoordinatorReportFile,
   importCoordinatorMarksExcel,
-  fetchCoordinatorReports
 } from '../../services/api';
 
 export default function ReportsCard() {
   const [loadingReport, setLoadingReport] = useState(null);
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState(null); // { type: 'success' | 'error', text: string }
   const [showImportModal, setShowImportModal] = useState(false);
   const [importPhase, setImportPhase] = useState(1);
   const [importReview, setImportReview] = useState(1);
@@ -24,55 +22,84 @@ export default function ReportsCard() {
       name: 'Comprehensive CIE Evaluation Report (PDF)',
       desc: 'Official multi-page formatted academic marks report with college header, all student criteria scores, and signatures.',
       isPdf: true,
-      url: getComprehensiveReportUrl()
+      badgeText: 'OFFICIAL PDF',
+      endpoint: '/coordinator/reports/comprehensive-pdf',
+      defaultFilename: 'PRMES_Comprehensive_Evaluation_Report.pdf',
+      actionLabel: 'Download',
     },
     {
       id: 'csv',
       name: 'Student Review Marks & Criteria Export (CSV)',
       desc: 'Raw tabulated student-wise marks across all phases, review stages, and 4 criteria components.',
       isCsv: true,
-      url: getExportMarksCsvUrl()
+      badgeText: 'DATA CSV',
+      endpoint: '/coordinator/reports/export-csv',
+      defaultFilename: 'PRMES_Marks_Export.csv',
+      actionLabel: 'Download',
     },
     {
       id: 'prog',
       name: 'Project Progress Report',
-      desc: 'Batch-wide stage completion percentages, milestone tracking, and stage throughput.',
-      isStandard: true
+      desc: 'Batch-wide stage completion percentages, milestone tracking, and pending milestones from live records.',
+      isPdf: true,
+      badgeText: 'PDF REPORT',
+      endpoint: '/coordinator/reports/project-progress',
+      defaultFilename: 'PRMES_Project_Progress_Report.pdf',
+      actionLabel: 'Generate Report',
     },
     {
       id: 'guide',
       name: 'Guide Allocation Report',
-      desc: 'Faculty guide workload, team allocations, matched domain specializations, and capacity slots.',
-      isStandard: true
+      desc: 'Faculty guide workload, team allocations, saved domain preferences, and capacity slots.',
+      isPdf: true,
+      badgeText: 'PDF REPORT',
+      endpoint: '/coordinator/reports/guide-allocation',
+      defaultFilename: 'PRMES_Guide_Allocation_Report.pdf',
+      actionLabel: 'Generate Report',
     },
     {
       id: 'review',
       name: 'Review Completion Rate Report',
-      desc: 'Review stage attendance, pending evaluations, and approved vs rejected defense records.',
-      isStandard: true
+      desc: 'Review stage completion rates, pending evaluations, and approved vs rejected submission records.',
+      isPdf: true,
+      badgeText: 'PDF REPORT',
+      endpoint: '/coordinator/reports/review-completion',
+      defaultFilename: 'PRMES_Review_Completion_Report.pdf',
+      actionLabel: 'Generate Report',
     },
     {
       id: 'domain',
       name: 'Domain Distribution Report',
       desc: 'Categorized counts of project teams and student enrollment per academic domain.',
-      isStandard: true
+      isPdf: true,
+      badgeText: 'PDF REPORT',
+      endpoint: '/coordinator/reports/domain-distribution',
+      defaultFilename: 'PRMES_Domain_Distribution_Report.pdf',
+      actionLabel: 'Generate Report',
     },
   ];
 
   const handleAction = async (report) => {
-    setNotice('');
-    if (report.url) {
-      window.open(report.url, '_blank');
-      setNotice(`Generating and downloading '${report.name}'...`);
-      return;
-    }
-
+    setNotice(null);
+    setLoadingReport(report.id);
     try {
-      setLoadingReport(report.id);
-      await fetchCoordinatorReports();
-      setNotice(`'${report.name}' generated from real MySQL records.`);
+      const res = await downloadCoordinatorReportFile(report.endpoint, report.defaultFilename);
+      if (res && res.success) {
+        setNotice({
+          type: 'success',
+          text: `'${report.name}' generated and downloaded successfully (${res.filename}).`,
+        });
+      } else {
+        setNotice({
+          type: 'error',
+          text: res?.message || `Failed to generate '${report.name}'.`,
+        });
+      }
     } catch (err) {
-      setNotice(`Failed to generate '${report.name}'.`);
+      setNotice({
+        type: 'error',
+        text: err?.message || `Failed to generate '${report.name}'. Please check backend logs.`,
+      });
     } finally {
       setLoadingReport(null);
     }
@@ -114,7 +141,7 @@ export default function ReportsCard() {
         <h2 className="cd-card__title" style={{ margin: 0 }}>
           <PiFileText className="cd-card__title-icon" /> Academic Reports &amp; CIE Evaluation Analytics
         </h2>
-        
+
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           <button
             className="gd-btn gd-btn-outline"
@@ -127,69 +154,88 @@ export default function ReportsCard() {
           >
             <PiUploadSimple /> Import Marks (.xlsx)
           </button>
-          
-          <a
-            href={getExportMarksCsvUrl()}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="gd-btn gd-btn-outline"
-            style={{ padding: '6px 14px', fontSize: '12.5px', display: 'flex', alignItems: 'center', gap: '6px', textDecoration: 'none' }}
-          >
-            <PiFileCsv /> Export CSV
-          </a>
 
-          <a
-            href={getComprehensiveReportUrl()}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="gd-btn gd-btn-primary"
-            style={{ padding: '6px 14px', fontSize: '12.5px', display: 'flex', alignItems: 'center', gap: '6px', textDecoration: 'none' }}
+          <button
+            className="gd-btn gd-btn-outline"
+            style={{ padding: '6px 14px', fontSize: '12.5px', display: 'flex', alignItems: 'center', gap: '6px' }}
+            onClick={() => handleAction(REPORTS[1])}
+            disabled={loadingReport === REPORTS[1].id}
           >
-            <PiDownloadSimple /> Official CIE PDF
-          </a>
+            <PiFileCsv /> {loadingReport === REPORTS[1].id ? 'Exporting...' : 'Export CSV'}
+          </button>
+
+          <button
+            className="gd-btn gd-btn-primary"
+            style={{ padding: '6px 14px', fontSize: '12.5px', display: 'flex', alignItems: 'center', gap: '6px' }}
+            onClick={() => handleAction(REPORTS[0])}
+            disabled={loadingReport === REPORTS[0].id}
+          >
+            <PiDownloadSimple /> {loadingReport === REPORTS[0].id ? 'Generating...' : 'Official CIE PDF'}
+          </button>
         </div>
       </div>
 
       {notice && (
-        <div style={{ padding: '10px 14px', borderRadius: 'var(--radius-sm)', background: 'var(--accent-cyan-soft)', border: '1px solid var(--accent-cyan)', color: 'var(--accent-cyan)', fontSize: '13px', marginBottom: '16px' }}>
-          ℹ️ {notice}
+        <div
+          style={{
+            padding: '10px 14px',
+            borderRadius: 'var(--radius-sm)',
+            background: notice.type === 'error' ? 'rgba(255, 98, 89, 0.12)' : 'rgba(52, 211, 153, 0.12)',
+            border: notice.type === 'error' ? '1px solid rgba(255, 98, 89, 0.35)' : '1px solid rgba(52, 211, 153, 0.35)',
+            color: notice.type === 'error' ? '#ff6259' : '#34d399',
+            fontSize: '13px',
+            marginBottom: '16px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+          }}
+        >
+          {notice.type === 'error' ? (
+            <PiWarningCircle style={{ fontSize: '17px', flexShrink: 0 }} />
+          ) : (
+            <PiCheckCircle style={{ fontSize: '17px', flexShrink: 0 }} />
+          )}
+          <span>{notice.text}</span>
         </div>
       )}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-        {REPORTS.map((rep) => (
-          <div key={rep.id} className="gd-doc-row" style={{ alignItems: 'center' }}>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontWeight: 700, fontSize: '14.5px', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span>{rep.name}</span>
-                {rep.isPdf && (
-                  <span style={{ fontSize: '10px', background: 'rgba(56, 189, 248, 0.15)', color: 'var(--accent-cyan)', padding: '2px 6px', borderRadius: '4px', fontFamily: 'var(--font-mono)' }}>
-                    OFFICIAL PDF
-                  </span>
-                )}
-                {rep.isCsv && (
-                  <span style={{ fontSize: '10px', background: 'rgba(52, 211, 153, 0.15)', color: '#34d399', padding: '2px 6px', borderRadius: '4px', fontFamily: 'var(--font-mono)' }}>
-                    DATA CSV
-                  </span>
-                )}
+        {REPORTS.map((rep) => {
+          const isBusy = loadingReport === rep.id;
+          return (
+            <div key={rep.id} className="gd-doc-row" style={{ alignItems: 'center' }}>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontWeight: 700, fontSize: '14.5px', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <span>{rep.name}</span>
+                  {rep.isPdf && (
+                    <span style={{ fontSize: '10px', background: 'rgba(56, 189, 248, 0.15)', color: 'var(--accent-cyan)', padding: '2px 6px', borderRadius: '4px', fontFamily: 'var(--font-mono)' }}>
+                      {rep.badgeText}
+                    </span>
+                  )}
+                  {rep.isCsv && (
+                    <span style={{ fontSize: '10px', background: 'rgba(52, 211, 153, 0.15)', color: '#34d399', padding: '2px 6px', borderRadius: '4px', fontFamily: 'var(--font-mono)' }}>
+                      {rep.badgeText}
+                    </span>
+                  )}
+                </div>
+                <div style={{ fontSize: '12.5px', color: 'var(--text-muted)', marginTop: '3px' }}>
+                  {rep.desc}
+                </div>
               </div>
-              <div style={{ fontSize: '12.5px', color: 'var(--text-muted)', marginTop: '3px' }}>
-                {rep.desc}
-              </div>
-            </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <button
-                className="gd-btn gd-btn-primary"
-                style={{ padding: '6px 14px', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}
-                onClick={() => handleAction(rep)}
-                disabled={loadingReport === rep.id}
-              >
-                <PiDownloadSimple /> {loadingReport === rep.id ? 'Generating...' : (rep.isPdf || rep.isCsv ? 'Download' : 'Generate Report')}
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <button
+                  className="gd-btn gd-btn-primary"
+                  style={{ padding: '6px 14px', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}
+                  onClick={() => handleAction(rep)}
+                  disabled={isBusy}
+                >
+                  <PiDownloadSimple /> {isBusy ? 'Generating...' : rep.actionLabel}
+                </button>
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {/* Excel Marks Import Modal */}

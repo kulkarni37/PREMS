@@ -3,7 +3,6 @@ import {
   PiLayout,
   PiUsersThree,
   PiChalkboardTeacher,
-  PiGridFour,
   PiCalendarBlank,
   PiFolderSimple,
   PiStarBold,
@@ -23,13 +22,12 @@ export default function CoordinatorSidebar({
   onLogout,
   isOpen,
   onClose,
-  unreadCount = 5,
+  unreadCount = 0,
 }) {
   const navItems = [
     { id: 'overview', label: 'Dashboard', icon: <PiLayout /> },
     { id: 'teams', label: 'Project Teams', icon: <PiUsersThree /> },
     { id: 'guides', label: 'Guide Allocation', icon: <PiChalkboardTeacher /> },
-    { id: 'domains', label: 'Domains', icon: <PiGridFour /> },
     { id: 'schedule', label: 'Review Schedule', icon: <PiCalendarBlank /> },
     { id: 'documents', label: 'Documents', icon: <PiFolderSimple /> },
     { id: 'evaluations', label: 'Evaluations', icon: <PiStarBold /> },
@@ -88,8 +86,8 @@ export default function CoordinatorSidebar({
             {user?.full_name ? user.full_name.charAt(0).toUpperCase() : 'C'}
           </div>
           <div className="cd-user-mini__info">
-            <span className="cd-user-mini__name">{user?.full_name || 'Prof. Coordinator Name'}</span>
-            <span className="cd-user-mini__dept">{user?.department || 'CSE Dept'}</span>
+            <span className="cd-user-mini__name">{user?.full_name || 'Coordinator'}</span>
+            <span className="cd-user-mini__dept">{user?.department || 'Department'}</span>
           </div>
         </div>
 

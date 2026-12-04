@@ -13,11 +13,14 @@ import EvaluationPanel from '../../components/guide/EvaluationPanel';
 import FeedbackPanel from '../../components/guide/FeedbackPanel';
 import UpcomingDeadlines from '../../components/guide/UpcomingDeadlines';
 import GuideNotifications from '../../components/guide/GuideNotifications';
-import TeamDetailModal from '../../components/guide/TeamDetailModal';
+import AcademicCalendarTimeline from '../../components/common/AcademicCalendarTimeline';
 import GuideEditProfileModal from '../../components/guide/GuideEditProfileModal';
 
 import {
   fetchGuideDashboard,
+  fetchGuideUnreadNotifications,
+  fetchGuideNotificationHistory,
+  fetchSharedCalendarEvents,
   markNotificationRead,
   markAllNotificationsRead
 } from '../../services/api';
@@ -58,21 +61,43 @@ export default function GuideDashboard() {
   const [documents, setDocuments] = useState([]);
   const [evaluations, setEvaluations] = useState([]);
   const [notifications, setNotifications] = useState([]);
+  const [unreadNotifications, setUnreadNotifications] = useState([]);
+  const [notificationHistory, setNotificationHistory] = useState([]);
+  const [calendarEvents, setCalendarEvents] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
 
   // 4. Modal States
-  const [selectedTeam, setSelectedTeam] = useState(null);
   const [selectedEvalItem, setSelectedEvalItem] = useState(null);
   const [isEvalModalOpen, setIsEvalModalOpen] = useState(false);
   const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
 
   // Load real Guide Dashboard metrics from backend API on mount and when user session updates
+  const loadGuideNotificationsFromBackend = async (emailToUse) => {
+    const [unreadRes, historyRes] = await Promise.all([
+      fetchGuideUnreadNotifications(emailToUse),
+      fetchGuideNotificationHistory(emailToUse),
+    ]);
+    if (unreadRes && unreadRes.success && Array.isArray(unreadRes.notifications)) {
+      setUnreadNotifications(unreadRes.notifications);
+      if (typeof unreadRes.unread_count === 'number') {
+        setUnreadCount(unreadRes.unread_count);
+      }
+    }
+    if (historyRes && historyRes.success && Array.isArray(historyRes.notifications)) {
+      setNotificationHistory(historyRes.notifications);
+    }
+  };
+
   const loadGuideData = async () => {
     const savedUser = JSON.parse(localStorage.getItem('prmes_user') || '{}');
     const emailToUse = user?.email || savedUser.email;
     if (!emailToUse) return;
 
-    const dbData = await fetchGuideDashboard(emailToUse);
+    const [dbData, calData] = await Promise.all([
+      fetchGuideDashboard(emailToUse),
+      fetchSharedCalendarEvents(),
+      loadGuideNotificationsFromBackend(emailToUse),
+    ]);
     if (dbData && dbData.success) {
       if (dbData.user) setUser((prev) => ({ ...prev, ...dbData.user }));
       if (dbData.stats) setStats(dbData.stats);
@@ -82,9 +107,15 @@ export default function GuideDashboard() {
       if (dbData.documents) setDocuments(dbData.documents);
       if (dbData.evaluations) setEvaluations(dbData.evaluations);
       if (dbData.notifications) setNotifications(dbData.notifications);
+      if (Array.isArray(dbData.unread_notifications)) setUnreadNotifications(dbData.unread_notifications);
+      if (Array.isArray(dbData.notification_history)) setNotificationHistory(dbData.notification_history);
+      if (Array.isArray(dbData.calendarEvents)) setCalendarEvents(dbData.calendarEvents);
       if (typeof dbData.unread_notification_count === 'number') {
         setUnreadCount(dbData.unread_notification_count);
       }
+    }
+    if (calData && calData.success && Array.isArray(calData.calendarEvents || calData.events)) {
+      setCalendarEvents(calData.calendarEvents || calData.events);
     }
   };
 
@@ -98,24 +129,36 @@ export default function GuideDashboard() {
   };
 
   const handleMarkNotificationRead = async (notifId) => {
-    const res = await markNotificationRead(notifId, user?.email);
+    const savedUser = JSON.parse(localStorage.getItem('prmes_user') || '{}');
+    const emailToUse = user?.email || savedUser.email;
+    const res = await markNotificationRead(notifId, emailToUse);
     if (res && res.success) {
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === notifId ? { ...n, read: true } : n))
-      );
+      if (Array.isArray(res.unread_notifications)) {
+        setUnreadNotifications(res.unread_notifications);
+      }
+      if (Array.isArray(res.notification_history)) {
+        setNotificationHistory(res.notification_history);
+      }
       if (typeof res.unread_count === 'number') {
         setUnreadCount(res.unread_count);
-      } else {
-        setUnreadCount((c) => Math.max(0, c - 1));
       }
+      await loadGuideNotificationsFromBackend(emailToUse);
     }
   };
 
   const handleMarkAllNotificationsRead = async () => {
-    const res = await markAllNotificationsRead(user?.email);
+    const savedUser = JSON.parse(localStorage.getItem('prmes_user') || '{}');
+    const emailToUse = user?.email || savedUser.email;
+    const res = await markAllNotificationsRead(emailToUse);
     if (res && res.success) {
-      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+      if (Array.isArray(res.unread_notifications)) {
+        setUnreadNotifications(res.unread_notifications);
+      }
+      if (Array.isArray(res.notification_history)) {
+        setNotificationHistory(res.notification_history);
+      }
       setUnreadCount(0);
+      await loadGuideNotificationsFromBackend(emailToUse);
     }
   };
 
@@ -269,10 +312,7 @@ export default function GuideDashboard() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
           >
-            <AssignedTeams
-              teams={teams}
-              onSelectTeam={(team) => setSelectedTeam(team)}
-            />
+            <AssignedTeams teams={teams} />
           </motion.div>
 
           {/* Documents Awaiting Review */}
@@ -309,16 +349,29 @@ export default function GuideDashboard() {
             </motion.div>
           </div>
 
+          {/* Shared Academic Calendar & Timeline (Guide Read-Only) */}
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: 0.38, ease: [0.16, 1, 0.3, 1] }}
+          >
+            <AcademicCalendarTimeline
+              events={calendarEvents}
+              canManage={false}
+              cardClassName="gd-card"
+              headClassName="gd-card__head"
+              titleClassName="gd-card__title"
+              iconClassName="gd-card__title-icon"
+            />
+          </motion.div>
+
           {/* Recent Mentoring Feedback */}
           <motion.div
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, delay: 0.4, ease: [0.16, 1, 0.3, 1] }}
           >
-            <FeedbackPanel
-              feedbackList={[]}
-              onSelectTeam={(team) => setSelectedTeam(team)}
-            />
+            <FeedbackPanel feedbackList={[]} />
           </motion.div>
 
           {/* Faculty Notifications & Activity Feed */}
@@ -329,6 +382,8 @@ export default function GuideDashboard() {
           >
             <GuideNotifications
               notifications={notifications}
+              unreadNotifications={unreadNotifications}
+              notificationHistory={notificationHistory}
               onMarkRead={handleMarkNotificationRead}
               onMarkAllRead={handleMarkAllNotificationsRead}
             />
@@ -337,19 +392,6 @@ export default function GuideDashboard() {
       </div>
 
       {/* Interactive Modals */}
-      <TeamDetailModal
-        isOpen={Boolean(selectedTeam)}
-        onClose={() => setSelectedTeam(null)}
-        team={selectedTeam}
-        onOpenEvalModal={(team) => {
-          handleOpenEvaluation({
-            id: `eval_${team.team_id}`,
-            teamId: team.team_id,
-            teamTitle: team.title,
-            title: 'Review Evaluation Stage'
-          });
-        }}
-      />
 
       <EvaluationPanel
         isOpen={isEvalModalOpen}

@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion';
 import { PiFolderSimple, PiFilePdf, PiCheckCircle, PiNotePencil, PiDownloadSimple } from 'react-icons/pi';
-import { getDocumentUrl } from '../../services/api';
+import { openDocumentPreview } from '../../services/api';
 
 export default function PendingDocuments({ documents = [], onReviewDoc }) {
   const docList = Array.isArray(documents) ? documents : [];
@@ -62,16 +62,18 @@ export default function PendingDocuments({ documents = [], onReviewDoc }) {
                 {doc.status}
               </span>
 
-              {doc.filePath && (
-                <a
-                  href={getDocumentUrl(doc.filePath)}
-                  target="_blank"
-                  rel="noopener noreferrer"
+              {(doc.filePath || doc.id) && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const res = await openDocumentPreview(doc);
+                    if (!res.ok) alert(res.message || 'Unable to open document preview.');
+                  }}
                   className="gd-btn gd-btn-outline"
-                  style={{ padding: '7px 12px', fontSize: '12.5px', display: 'inline-flex', alignItems: 'center', gap: '5px', textDecoration: 'none' }}
+                  style={{ padding: '7px 12px', fontSize: '12.5px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                 >
                   <PiDownloadSimple /> View File
-                </a>
+                </button>
               )}
 
               <motion.button

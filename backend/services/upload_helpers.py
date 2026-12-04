@@ -95,13 +95,12 @@ def handle_total_marks(row: Dict, key_map: Dict, phase: int, review: int) -> Tup
     raw_total = float(row.get(key_map["total"], 0))
     total = int(round(raw_total))
     
-    # Normalize if out of range
-    TOTAL_MAX = 50
+    # Clamp within 0..100 without rescaling valid 100-scale totals
+    TOTAL_MAX = 100
     if total > TOTAL_MAX:
-        if total <= 100:
-            total = int(round((raw_total / 100.0) * TOTAL_MAX))
-        else:
-            total = TOTAL_MAX
+        total = TOTAL_MAX
+    elif total < 0:
+        total = 0
     
     comp = reverse_engineer_components(total, phase, review)
     

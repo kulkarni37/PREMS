@@ -20,13 +20,47 @@ class Team(db.Model):
     reviews = db.relationship('ReviewStatus', backref='team_obj', lazy=True, cascade="all, delete-orphan")
 
     def to_dict(self):
+        from models.user import User
+        from models.guide_allocation import GuideAllocation
+
+        alloc_obj = GuideAllocation.query.filter_by(team_id=self.id).order_by(
+            GuideAllocation.allocated_at.desc(), GuideAllocation.id.desc()
+        ).first()
+
+        eff_guide_id = None
+        if alloc_obj and alloc_obj.status == 'ALLOCATED' and alloc_obj.guide_id:
+            eff_guide_id = alloc_obj.guide_id
+        elif (not alloc_obj or alloc_obj.status != 'PENDING') and self.guide_id:
+            eff_guide_id = self.guide_id
+
+        guide_user = User.query.get(eff_guide_id) if eff_guide_id else None
+        guide_summary = None
+        if guide_user:
+            guide_summary = guide_user.to_dict()
+            guide_summary['name'] = guide_user.full_name
+            guide_summary['matched_preference'] = alloc_obj.matched_preference if alloc_obj else None
+            guide_summary['allocation_status'] = alloc_obj.status if alloc_obj else 'ALLOCATED'
+
+        eff_status = (
+            'ALLOCATED'
+            if guide_summary
+            else (
+                alloc_obj.status
+                if alloc_obj
+                else ('PENDING' if (self.domain and self.domain.strip()) else 'UNALLOCATED')
+            )
+        )
+
         return {
             'id': self.id,
             'team_id': self.team_id,
             'title': self.title or 'Untitled Project Team',
             'domain': self.domain,
             'leader_id': self.leader_id,
-            'guide_id': self.guide_id,
+            'guide_id': guide_user.id if guide_user else None,
+            'guide': guide_summary,
+            'guide_name': guide_user.full_name if guide_user else None,
+            'allocation_status': eff_status,
             'status': self.status,
             'current_stage': self.current_stage,
             'members': [m.to_dict() for m in self.members],

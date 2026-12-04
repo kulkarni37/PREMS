@@ -70,6 +70,8 @@ export default function Login() {
         setTimeout(() => {
           if (role === 'ADMIN') {
             navigate('/admin/dashboard');
+          } else if (role === 'HOD') {
+            navigate('/hod/dashboard');
           } else if (role === 'COORDINATOR') {
             navigate('/coordinator/dashboard');
           } else if (role === 'GUIDE') {

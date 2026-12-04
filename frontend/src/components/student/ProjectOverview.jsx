@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion';
 import { PiKanban, PiPlusBold, PiUsersThree, PiTag, PiIdentificationCard, PiChalkboardTeacher } from 'react-icons/pi';
 
-export default function ProjectOverview({ team, onOpenRegisterTeam }) {
+export default function ProjectOverview({ team, guide = null, allocation = null, onOpenRegisterTeam }) {
   if (!team) {
     return (
       <div className="sd-card" id="overview">
@@ -32,6 +32,11 @@ export default function ProjectOverview({ team, onOpenRegisterTeam }) {
     );
   }
 
+  const assignedGuide = guide || team.guide || null;
+  const assignedGuideName = assignedGuide?.full_name || assignedGuide?.name || team.guide_name || null;
+  const effectiveAllocStatus = allocation?.status || team.allocation_status;
+  const hasActiveGuide = Boolean(assignedGuideName) && effectiveAllocStatus !== 'PENDING';
+
   return (
     <div className="sd-card" id="overview">
       <div className="sd-card__head">
@@ -39,7 +44,7 @@ export default function ProjectOverview({ team, onOpenRegisterTeam }) {
           <PiKanban className="sd-card__title-icon" /> Project Overview
         </h2>
         <span className="sd-welcome-card__status-pill">
-          Status: {team.status || 'Guide Allocation Pending'}
+          Status: {hasActiveGuide ? (team.status || 'Active') : (team.domain ? 'Guide Allocation Pending' : (team.status || 'Active'))}
         </span>
       </div>
 
@@ -48,7 +53,7 @@ export default function ProjectOverview({ team, onOpenRegisterTeam }) {
           <div className="sd-stat-card__info">
             <span className="sd-stat-card__label">Project Title</span>
             <span style={{ fontSize: '15.5px', fontWeight: 700, marginTop: '6px', color: 'var(--text-primary)' }}>
-              {team.title || 'AI-Based Student Performance Prediction'}
+              {team.title || 'Untitled Project'}
             </span>
           </div>
         </div>
@@ -57,7 +62,7 @@ export default function ProjectOverview({ team, onOpenRegisterTeam }) {
           <div className="sd-stat-card__info">
             <span className="sd-stat-card__label">Domain</span>
             <span style={{ fontSize: '14.5px', fontWeight: 600, marginTop: '6px', color: 'var(--accent-cyan)' }}>
-              {team.domain || 'Artificial Intelligence & Machine Learning'}
+              {team.domain || 'Domain Not Selected'}
             </span>
           </div>
           <PiTag className="sd-stat-card__icon" />
@@ -67,7 +72,7 @@ export default function ProjectOverview({ team, onOpenRegisterTeam }) {
           <div className="sd-stat-card__info">
             <span className="sd-stat-card__label">Team ID</span>
             <span style={{ fontFamily: 'var(--font-mono)', fontSize: '16px', fontWeight: 700, marginTop: '6px', color: 'var(--text-primary)' }}>
-              {team.team_id || 'PRMES-TEAM-2026-014'}
+              {team.team_id || '—'}
             </span>
           </div>
           <PiIdentificationCard className="sd-stat-card__icon" />
@@ -76,8 +81,8 @@ export default function ProjectOverview({ team, onOpenRegisterTeam }) {
         <div className="sd-stat-card" style={{ background: 'var(--bg-surface)' }}>
           <div className="sd-stat-card__info">
             <span className="sd-stat-card__label">Guide</span>
-            <span style={{ fontSize: '14.5px', fontWeight: 600, marginTop: '6px', color: team.guide ? 'var(--text-primary)' : 'var(--accent-amber)' }}>
-              {team.guide ? team.guide.name : 'Not Assigned (Pending)'}
+            <span style={{ fontSize: '14.5px', fontWeight: 600, marginTop: '6px', color: hasActiveGuide ? 'var(--text-primary)' : 'var(--accent-amber)' }}>
+              {hasActiveGuide ? assignedGuideName : 'Not Assigned (Pending)'}
             </span>
           </div>
           <PiChalkboardTeacher className="sd-stat-card__icon" />

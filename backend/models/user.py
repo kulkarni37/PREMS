@@ -3,7 +3,7 @@ from database.db import db
 from werkzeug.security import generate_password_hash, check_password_hash
 
 # Original PRMES Application Roles
-VALID_ROLES = ['ADMIN', 'COORDINATOR', 'GUIDE', 'TEAM_LEADER', 'STUDENT']
+VALID_ROLES = ['ADMIN', 'HOD', 'COORDINATOR', 'GUIDE', 'TEAM_LEADER', 'STUDENT']
 
 class User(db.Model):
     __tablename__ = 'users'
@@ -49,6 +49,8 @@ class User(db.Model):
     )
 
     status = db.Column(db.String(20), nullable=False, default='Active')
+    must_change_password = db.Column(db.Boolean, nullable=False, default=False)
+    invite_email_status = db.Column(db.String(60), nullable=True)
     password_hash = db.Column(db.String(255), nullable=False)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
 
@@ -71,6 +73,10 @@ class User(db.Model):
     @property
     def is_admin(self):
         return self.has_role('ADMIN')
+
+    @property
+    def is_hod(self):
+        return self.has_role('HOD')
 
     @property
     def is_coordinator(self):
@@ -127,5 +133,7 @@ class User(db.Model):
             'preference_3': prefs[2] if len(prefs) > 2 else None,
             'max_team_capacity': min(3, self.max_team_capacity) if self.max_team_capacity is not None else 3,
             'status': self.status,
+            'must_change_password': bool(self.must_change_password),
+            'invite_email_status': self.invite_email_status,
             'created_at': self.created_at.isoformat() if self.created_at else None
         }
