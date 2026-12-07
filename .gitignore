@@ -16,3 +16,8 @@ env/
 node_modules/
 dist/
 .vite/
+
+# Database backups
+*.sql
+*.sql.gz
+*.dump

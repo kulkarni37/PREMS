@@ -1553,19 +1553,21 @@ export const importAdminMarksExcel = async (formData) => {
    FILE & DOCUMENT URL UTILITY HELPERS
    =================================================================== */
 
+
 export const getBackendBaseUrl = () => {
-  if (import.meta.env.VITE_BACKEND_URL) {
-    const envUrl = import.meta.env.VITE_BACKEND_URL.replace(/\/$/, '');
-    if (!envUrl.includes(':5173')) {
-      return envUrl;
-    }
+  const envUrl = import.meta.env.VITE_BACKEND_URL?.trim();
+
+  if (envUrl) {
+    return envUrl.replace(/\/+$/, '');
   }
-  if (typeof window !== 'undefined') {
-    const hostname = window.location.hostname || 'localhost';
-    return `http://${hostname}:5000`;
+
+  if (import.meta.env.DEV && typeof window !== 'undefined') {
+    return `http://${window.location.hostname}:5000`;
   }
-  return 'http://127.0.0.1:5000';
+
+  return '';
 };
+
 
 export const getDocumentUrl = (filePath) => {
   if (!filePath) return '';

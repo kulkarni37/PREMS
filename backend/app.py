@@ -18,12 +18,29 @@ from models import User, Institution, Department, UserRole, ReviewSchedule, Acad
 def create_app():
     app = Flask(__name__)
     app.config.from_object(Config)
-
     # Enable CORS for frontend integration
+    frontend_origins = [
+    origin.strip()
+    for origin in os.getenv(
+        "FRONTEND_URL",
+        "http://localhost:5173"
+    ).split(",")
+    if origin.strip()
+]
+
     CORS(
         app,
-        resources={r"/api/*": {"origins": "*"}, r"/uploads/*": {"origins": "*"}},
-        allow_headers=["Content-Type", "Authorization", "X-User-Email", "X-Admin-ID", "Range"],
+        resources={
+            r"/api/*": {"origins": frontend_origins},
+            r"/uploads/*": {"origins": frontend_origins},
+        },
+        allow_headers=[
+            "Content-Type",
+            "Authorization",
+            "X-User-Email",
+            "X-Admin-ID",
+            "Range",
+        ],
         expose_headers=[
             "Content-Type",
             "Content-Disposition",
@@ -146,11 +163,12 @@ def create_app():
                         migrated_pp = True
                 if migrated_pp:
                     db.session.commit()
-            if os.getenv('SEED_DEMO_DATA', 'false').lower() == 'true' or User.query.filter_by(role='ADMIN').count() == 0:
+            if os.getenv('SEED_DEMO_DATA', 'false').lower() == 'true':
                 seed_default_hierarchy()
             # Seed 5-Year Past Project Repository from Excel
             from services.past_project_service import seed_past_projects_from_excel
-            seed_past_projects_from_excel()
+            if os.getenv('SEED_PAST_PROJECTS', 'false').lower() == 'true':
+                seed_past_projects_from_excel()
         except Exception as e:
             err_str = str(e)
             print("\n" + "=" * 70)
@@ -232,8 +250,20 @@ def seed_default_hierarchy():
     db.session.commit()
     print(f"[DB SEED] PRMES MySQL Hierarchy initialized for {inst.institution_name}")
 
+
+
 if __name__ == '__main__':
     app = create_app()
     port = int(os.getenv('PORT', 5000))
-    print(f"\n[SERVER] PRMES Flask Backend Server starting on http://127.0.0.1:{port}\n")
-    app.run(host='0.0.0.0', port=port, debug=True)
+    debug_mode = os.getenv('FLASK_DEBUG', 'False').lower() == 'true'
+
+    print(
+        f"\n[SERVER] PRMES Flask Backend starting "
+        f"on port {port} | Debug: {debug_mode}\n"
+    )
+
+    app.run(
+        host='0.0.0.0',
+        port=port,
+        debug=debug_mode
+    )
